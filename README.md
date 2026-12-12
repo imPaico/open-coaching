@@ -1,0 +1,85 @@
+# Open Coaching 2
+
+Un’app in italiano per seguire i clienti, preparare le schede e consultare i progressi. Allenamenti, misure e abbonamenti rimangono nel browser. La build di produzione viene generata in `dist/client`.
+
+## Avvio
+
+Se hai appena clonato il repository, segui [Sviluppo](#sviluppo) per installare le dipendenze e generare la build. Git conserva sorgenti e file di blocco delle versioni. Le cartelle generate restano locali.
+
+Sul Mac, dopo la build, puoi aprire `Avvia-Open-Coaching.command` con un doppio clic nel Finder. L'app si apre su [127.0.0.1:4182](http://127.0.0.1:4182/). Mantieni aperta la finestra del Terminale durante l'uso. Per ritrovare il tuo archivio, usa sempre lo stesso profilo del browser e la stessa porta.
+
+Se stai usando la cartella di lavoro già configurata, esegui `npm start`. Si apre [Open Coaching](http://127.0.0.1:4181/) sulla porta 4181.
+
+Se hai estratto uno ZIP che include la build, entra nella cartella che contiene questo README. Puoi provare subito la versione compilata con Python 3.
+
+```sh
+python3 -m http.server 4181 --bind 127.0.0.1 --directory dist/client
+```
+
+Apri [http://127.0.0.1:4181/](http://127.0.0.1:4181/) in un browser aggiornato, ad esempio Chrome o Edge, in una finestra normale. Serve un’origine HTTP locale o HTTPS per i worker e il database. Con Node.js puoi invece eseguire `npm ci` e poi `npm start`.
+
+**Se usavi già Open Coaching su questo indirizzo, esporta prima un backup dalla vecchia app.** Per provare la v2 con dati separati, usa un altro profilo del browser oppure cambia la porta del comando Python in 4182 e apri [la porta 4182](http://127.0.0.1:4182/).
+
+## Come iniziare
+
+1. In **Clienti**, scegli **Aggiungi cliente**. Inserisci il nome, salva e apri il profilo.
+2. In **Dashboard** puoi registrare i massimali da 1 a 8 ripetizioni per squat, panca e stacco. Controlla l’anteprima delle stime prima di confermare. Lo storico conserva i valori misurati.
+3. In **Programmi**, crea una scheda e scegli un giorno. Compila esercizi, serie, ripetizioni, intensità e note. Puoi duplicare e riordinare settimane, sessioni e righe. La guida nell’editor riepiloga i comandi da tastiera.
+4. Registra le serie effettivamente svolte in **Eseguito**. Per consegnare la scheda scegli **Scarica foglio (.xlsx)**. Il file viene generato sul dispositivo, con formule e campi di compilazione per il cliente. Il foglio consegnato lascia vuoti i risultati e i commenti del coach.
+5. In **Misurazioni**, aggiungi una o più circonferenze per data. Apri un grafico per esplorare il periodo e lo storico.
+6. In **Abbonamenti**, definisci durata e prezzo di un piano. In **Cliente → Abbonamento** puoi assegnarlo, registrare il pagamento, prorogarlo o rinnovarlo. I pagamenti sono annotazioni manuali.
+
+Il catalogo **Esercizi** parte da 876 voci e permette di aggiungerne altre. In **Impostazioni** puoi modificare classificazioni, tag, regole di intensità e passi di carico. Ogni programma conserva i propri riferimenti di calcolo. Per applicare nuovi valori a una scheda esistente, apri il menu della scheda e scegli **Aggiorna dati di calcolo**.
+
+## Dati e passaggio dalla v1
+
+Il database SQLite si trova nel filesystem privato del browser (OPFS). Conta la combinazione di profilo, protocollo, indirizzo e porta. `localhost` e `127.0.0.1` sono origini distinte. La cartella del progetto e lo ZIP non contengono l’archivio personale.
+
+- Per trasferire i dati apri **Backup → Esporta backup** nella versione precedente. Conserva il file originale. In v2 usa **Backup → Ripristina da file** e controlla i conteggi e gli eventuali avvisi di conversione.
+- **Il ripristino sostituisce l’archivio corrente.** Esporta anche quest’ultimo prima di confermare. Sono previsti backup Open Coaching con schema da 1 a 13 fino a 64 MB. Per gli archivi più vecchi l’anteprima segnala i programmi privi di cliente esclusi dal ripristino e le eventuali conversioni delle vecchie regole di intensità.
+- La copia precedente è recuperabile in **Backup** dopo una migrazione o un ripristino. La cancellazione dei dati del sito può eliminare entrambe le copie. Conserva backup periodici all’esterno del browser.
+- La v2 non integra Google Workspace. Sono stati rimossi accesso, selezione di file, condivisione, chiamate Drive e Fogli e aggiornamento remoto dei risultati. Le vecchie impostazioni e i riferimenti di esportazione possono restare nei backup per compatibilità. Tratta i file come dati riservati.
+- La build di produzione prepara la cache delle risorse al primo utilizzo. Attendi **Pronto anche offline** prima di scollegarti. Per aggiornare una versione già in uso, chiudi le schede dell’app e riapri la stessa origine.
+
+## Sviluppo
+
+Versione verificata di Node.js 22.22.2. Per ricompilare servono Rust con supporto all’edizione 2024, il target `wasm32-unknown-unknown` e `wasm-pack`. Python 3 e Chromium di Playwright sono usati dai test browser.
+
+```sh
+npm ci
+rustup target add wasm32-unknown-unknown
+npm run build
+npm start
+```
+
+Per lavorare con Vite, dopo `npm run build:wasm` esegui `npm run dev -- --port 4181 --strictPort`. Ferma prima l’eventuale anteprima sulla stessa porta. Il [cliente dimostrativo](docs/demo-client.md) è disponibile solo in sviluppo.
+
+### Test
+
+```sh
+npm run build
+npm run test:unit
+npx playwright install chromium
+npm run test:e2e
+npx playwright test --config playwright.demo.config.ts
+```
+
+`npm test` esegue build, test locali e le due suite browser. La suite principale usa la porta 4181, quella demo le porte 4183 e 4184. Avvia i test con queste porte libere. Puoi indicare un’anteprima locale già avviata con `PLAYWRIGHT_BASE_URL` per la suite principale. Vedi [verifiche della v2](verification.md).
+
+### Mappa del codice
+
+| Area | File principali |
+| --- | --- |
+| Navigazione e caricamento delle sezioni | `src/App.tsx`, `src/navigation.tsx`, `src/shell.css` |
+| Clienti e progressi | `src/clients.tsx`, `src/client-table-view.ts`, `src/client-dashboard.tsx`, `src/trend-chart.tsx` |
+| Programmi e intensità | `src/program-editor.tsx`, `src/programs.ts`, `src/intensity.ts`, `src/intensity.worker.ts` |
+| Catalogo e configurazione | `src/exercise-catalog.tsx`, `src/settings-page.tsx` |
+| [Abbonamenti](docs/subscriptions.md) | `src/subscriptions.ts`, `src/subscriptions-ui.tsx` |
+| Esportazione locale | `src/program-xlsx.ts` |
+| Dati e backup | `src/db.worker.ts`, `core/src`, `src/migrations`, `src/legacy-backup.ts`, `src/backup-page.tsx` |
+
+La logica dei dati usa un worker con SQLite WASM e validazioni Rust/WASM. Le risorse statiche sono servite localmente. Il modulo di calcolo usa un worker separato. Le operazioni di salvataggio dei programmi vengono serializzate e completate prima di cambiare programma o esportare.
+
+## Licenze
+
+[Codice MIT](LICENSE) · [Origine degli 876 esercizi](src/catalog/SOURCE.md) · [Licenza del catalogo](src/catalog/LICENSE.md) · [Inter](public/licenses/inter-OFL.txt).

@@ -1,0 +1,3 @@
+CREATE TABLE google_settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
+CREATE TABLE google_exports(id TEXT PRIMARY KEY NOT NULL, program_id TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE, data TEXT NOT NULL);
+PRAGMA user_version=3;
