@@ -1,0 +1,4 @@
+interface:
+  display_name: "Google per Open Coaching"
+  short_description: "Configura e verifica Calendar, Drive e Fogli"
+  default_prompt: "Usa $open-coaching-google-setup per collegare Google a Open Coaching mantenendo il mio archivio locale."

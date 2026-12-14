@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { defaultCalculator, type Calculator } from "./intensity";
 import { newRow } from "./programs";
 import type { Snapshot } from "./model";
 type Props = { data: Snapshot; onData: (data: Snapshot) => void };
+const GoogleSettings = lazy(() => import("./google-settings"));
 
 export default function SettingsPage({
   section,
@@ -21,8 +22,8 @@ export default function SettingsPage({
         <div>
           <h1>Impostazioni</h1>
           <p>
-            Configura il calcolo dei carichi e le classificazioni degli
-            esercizi.
+            Configura il calcolo dei carichi, le classificazioni degli esercizi
+            e le integrazioni facoltative.
           </p>
         </div>
       </header>
@@ -38,6 +39,9 @@ export default function SettingsPage({
           <Tabs.Trigger value="classifications" asChild>
             <Button variant="outline">Classificazioni e tag</Button>
           </Tabs.Trigger>
+          <Tabs.Trigger value="integrations" asChild>
+            <Button variant="outline">Integrazioni</Button>
+          </Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content
           value="intensity"
@@ -48,6 +52,11 @@ export default function SettingsPage({
         </Tabs.Content>
         <Tabs.Content value="classifications">
           <ClassificationManager {...props} />
+        </Tabs.Content>
+        <Tabs.Content value="integrations">
+          <Suspense fallback={<p>Caricamento…</p>}>
+            <GoogleSettings />
+          </Suspense>
         </Tabs.Content>
       </Tabs.Root>
     </>

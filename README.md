@@ -31,6 +31,26 @@ Apri [http://127.0.0.1:4181/](http://127.0.0.1:4181/) in un browser aggiornato, 
 
 Il catalogo **Esercizi** parte da 876 voci e permette di aggiungerne altre. In **Impostazioni** puoi modificare classificazioni, tag, regole di intensità e passi di carico. Ogni programma conserva i propri riferimenti di calcolo. Per applicare nuovi valori a una scheda esistente, apri il menu della scheda e scegli **Aggiorna dati di calcolo**.
 
+## Collegare Google Workspace (facoltativo)
+
+In **Impostazioni → Integrazioni → Google Workspace** puoi collegare il tuo account e controllare Calendar, Drive e Fogli. Puoi continuare a usare Open Coaching offline senza configurare Google. Non vengono sincronizzati programmi, appuntamenti, backup o dati dei clienti.
+
+### Configurazione assistita
+
+Apri la cartella del progetto con un assistente IA e incolla il messaggio seguente. La [skill inclusa](.agents/skills/open-coaching-google-setup/SKILL.md) è richiamabile con `$open-coaching-google-setup`. Se il tuo assistente non riconosce le skill, indicagli direttamente il file.
+
+> Aiutami a collegare Open Coaching a Google Calendar, Drive e Fogli. Usa la skill open-coaching-google-setup inclusa nel progetto. Guidami nella creazione delle credenziali Google Cloud, configura l'app mantenendo il mio archivio attuale e verifica tutti e tre i servizi.
+
+### Configurazione manuale e prova reale
+
+1. Apri l'app con il profilo e l'indirizzo abituali. Scegli **Copia origine**. Non cambiare porta per collegare Google.
+2. Nel tuo progetto [Google Cloud](https://console.cloud.google.com/) abilita Google Calendar API, Google Drive API e Google Sheets API. Configura [Google Auth Platform](https://developers.google.com/workspace/guides/configure-oauth-consent) e, per un account personale, aggiungiti agli utenti di prova del pubblico esterno in modalità Test. Concedi solo `https://www.googleapis.com/auth/drive.file` e `https://www.googleapis.com/auth/calendar.app.created`. Questi permessi consentono di gestire file usati dall'app e calendari creati dall'app.
+3. Crea un [client OAuth di tipo Applicazione web](https://console.cloud.google.com/auth/clients). Inserisci il valore copiato nelle **Origini JavaScript autorizzate**. Incolla nell'app solo l'ID pubblico che termina con `.apps.googleusercontent.com`, poi premi **Salva configurazione**. Non servono chiavi API, segreti client o file JSON. Tieni password e codici fuori dalla chat.
+4. Premi **Connetti Google** e scegli l'account. Drive verifica l'identità disponibile. In **Verifica connessione** scegli **Solo Calendar e Drive** per leggere i colori di Calendar e controllare l'account senza creare file. **Verifica con Fogli** crea anche un foglio vuoto, ne controlla l'ID e lo sposta nel cestino di Drive. Se necessario usa **Riprova pulizia** prima di ricaricare la pagina. In caso di interruzione controlla in Drive i file “Open Coaching · Prova” con l'orario della prova.
+5. Per il collaudo con un progetto di prova autorizzato dal proprietario, verifica che tutte le schede riportino **Verificato** e che il foglio sia nel cestino. Ricarica l'app e controlla che resti solo l'ID. Riconnettiti e prova la revoca solo se autorizzato. I test Playwright in `tests/browser/google-workspace.spec.ts` simulano Google e non richiedono credenziali.
+
+Il browser conserva l'ID per origine, separatamente dall'archivio. L'accesso dura fino alla scadenza, alla chiusura o al ricaricamento della scheda. **Disconnetti** chiude la sessione locale. **Revoca autorizzazioni** ritira il consenso al progetto su Google. **Rimuovi configurazione** dopo la disconnessione dimentica l'ID in questo browser. Se il popup non si apre, consentilo per l'origine corrente. Per altri problemi consulta la sezione finale della skill.
+
 ## Dati e passaggio dalla v1
 
 Il database SQLite si trova nel filesystem privato del browser (OPFS). Conta la combinazione di profilo, protocollo, indirizzo e porta. `localhost` e `127.0.0.1` sono origini distinte. La cartella del progetto e lo ZIP non contengono l’archivio personale.
@@ -38,7 +58,7 @@ Il database SQLite si trova nel filesystem privato del browser (OPFS). Conta la 
 - Per trasferire i dati apri **Backup → Esporta backup** nella versione precedente. Conserva il file originale. In v2 usa **Backup → Ripristina da file** e controlla i conteggi e gli eventuali avvisi di conversione.
 - **Il ripristino sostituisce l’archivio corrente.** Esporta anche quest’ultimo prima di confermare. Sono previsti backup Open Coaching con schema da 1 a 13 fino a 64 MB. Per gli archivi più vecchi l’anteprima segnala i programmi privi di cliente esclusi dal ripristino e le eventuali conversioni delle vecchie regole di intensità.
 - La copia precedente è recuperabile in **Backup** dopo una migrazione o un ripristino. La cancellazione dei dati del sito può eliminare entrambe le copie. Conserva backup periodici all’esterno del browser.
-- La v2 non integra Google Workspace. Sono stati rimossi accesso, selezione di file, condivisione, chiamate Drive e Fogli e aggiornamento remoto dei risultati. Le vecchie impostazioni e i riferimenti di esportazione possono restare nei backup per compatibilità. Tratta i file come dati riservati.
+- Le vecchie impostazioni Google e i riferimenti di esportazione possono restare nei backup per compatibilità. Non vengono letti dalla nuova integrazione. Tratta i file come dati riservati.
 - La build di produzione prepara la cache delle risorse al primo utilizzo. Attendi **Pronto anche offline** prima di scollegarti. Per aggiornare una versione già in uso, chiudi le schede dell’app e riapri la stessa origine.
 
 ## Sviluppo

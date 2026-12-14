@@ -1557,6 +1557,11 @@ html:has(.program-editor) {
   padding-top: 0;
   border-top: 0;
 }
+.settings-tabs [data-slot="dialog-trigger"] {
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 580;
+}
 
 /* Client directory and personal dashboard share the existing forest theme. */
 .client-tabs {

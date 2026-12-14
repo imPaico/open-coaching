@@ -78,18 +78,26 @@ test("emits the files required by Sites packaging", async () => {
   await access(new URL("../dist/.openai/hosting.json", import.meta.url));
 });
 
-test("the production app has no Workspace endpoints or OAuth setup", async () => {
+test("Workspace endpoints are confined to the optional settings chunk", async () => {
   const root = new URL("../dist/client/", import.meta.url);
   const items = await readdir(root, { recursive: true });
+  let integrations = 0;
   for (const name of items.filter(
     (name) => /\.(js|css|html|webmanifest)$/.test(name) && !name.includes("._"),
   )) {
     const source = await readFile(new URL(name, root), "utf8");
+    if (/^assets\/google-settings-[\w-]+\.js$/.test(name)) {
+      integrations++;
+      assert.match(source, /accounts\.google\.com\/gsi\/client/);
+      assert.doesNotMatch(source, /client_secret|refresh_token|VITE_GOOGLE/);
+      continue;
+    }
     const endpoint = source.match(
       /(?:accounts|apis|docs|drive)\.google\.com|googleapis\.com|VITE_GOOGLE|google\.accounts\.oauth2/i,
     );
     assert.equal(endpoint?.[0], undefined, name);
   }
+  assert.equal(integrations, 1);
 });
 
 test("offline cache covers lazy screens, local fonts, graphics and both WASM modules", async () => {

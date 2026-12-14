@@ -63,9 +63,7 @@
   color: #e0ece7;
   font-size: 14px;
   font-weight: 530;
-  transition:
-    background 0.16s,
-    color 0.16s;
+  transition: background 0.16s;
 }
 .navigation nav svg,
 .navigation .menu-toggle svg {
@@ -99,6 +97,7 @@
   background: #ffffff24;
 }
 .navigation .menu-toggle {
+  background: transparent;
   color: #bcd3ca;
   height: 40px;
   font-size: 13px;

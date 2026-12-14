@@ -136,7 +136,7 @@ test("download XLSX offline senza Google, serie mancanti e dialog accessibile", 
   expect(googleRequests).toEqual([]);
 });
 
-test("backup con integrazione attiva resta locale, senza UI, API o richieste esterne", async ({
+test("backup con configurazione Google storica non attiva la nuova integrazione", async ({
   page,
   context,
   baseURL,
@@ -174,11 +174,13 @@ test("backup con integrazione attiva resta locale, senza UI, API o richieste est
   await expect(
     page.getByRole("tab", { name: "Esportazione", exact: true }),
   ).toHaveCount(0);
+  await page.getByRole("tab", { name: "Integrazioni" }).click();
+  await expect(page.getByLabel("ID client OAuth 2.0")).toHaveValue("");
   await expect(
-    page.getByLabel(/Google|OAuth|Chiave API|Numero progetto/i),
-  ).toHaveCount(0);
+    page.getByRole("button", { name: "Connetti Google" }),
+  ).toBeDisabled();
   await expect(page.locator("body")).not.toContainText(
-    /Google|OAuth|Workspace|coach@example.com/i,
+    /legacy-public|old-folder|legacy\.apps|coach@example.com/i,
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await openClient(page);
