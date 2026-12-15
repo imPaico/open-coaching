@@ -965,20 +965,13 @@ async function initialize(): Promise<Snapshot> {
       "La persistenza locale non è disponibile. Apri l’app in un browser desktop aggiornato, fuori dalla modalità privata, su HTTPS o localhost.",
     );
   return new Promise<Snapshot>((resolve, reject) => {
+    // On reload Chromium can start the new worker before releasing the old lock.
+    const signal = AbortSignal.timeout(1000);
     navigator.locks
       .request(
         "open-coaching-database",
-        { ifAvailable: true },
-        async (lock) => {
-          if (!lock) {
-            reject(
-              new UserError(
-                "DB_TAB_CONFLICT",
-                "Il database è già aperto in un’altra scheda. Chiudila e ricarica questa pagina.",
-              ),
-            );
-            return;
-          }
+        { signal },
+        async () => {
           try {
             await initCore({ module_or_path: coreWasm });
             // The package omits Emscripten initialization options from its type declaration.
@@ -1014,7 +1007,16 @@ async function initialize(): Promise<Snapshot> {
           }
         },
       )
-      .catch(reject);
+      .catch((error) =>
+        reject(
+          signal.aborted
+            ? new UserError(
+                "DB_TAB_CONFLICT",
+                "Il database è già aperto in un’altra scheda. Chiudila e ricarica questa pagina.",
+              )
+            : error,
+        ),
+      );
   });
 }
 async function inspect(bytes: Uint8Array) {
