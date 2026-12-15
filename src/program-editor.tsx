@@ -58,6 +58,7 @@ import {
   type RowDropTarget,
 } from "./programs";
 import { useProgramSave } from "./use-program-save";
+import type { HistoryContext } from "./program-history";
 import { Actions, Action, ConfirmDelete } from "./program-ui";
 import { SessionGrid } from "./session-grid";
 import { WeekTabs } from "./week-tabs";
@@ -159,6 +160,7 @@ export function ProgramEditor({
   const { calculations } = useCalculations(draft);
   const [weekId, setWeekId] = useState(program.weeks[0].id);
   const pendingCopyFocus = useRef<string | null>(null);
+  const pendingHistoryFocus = useRef<HistoryContext | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [openMenu, setOpenMenu] = useState<"programs" | "settings" | null>(
     null,
@@ -285,6 +287,7 @@ export function ProgramEditor({
     if (rowDrag || sessionDrag || weekDragging || referenceSessionId) return;
     const result = direction === "undo" ? undo() : redo();
     if (!result) return;
+    pendingHistoryFocus.current = result.context;
     typing.current = null;
     setMoveVersion((version) => version + 1);
     setEditingSessionId(null);
@@ -293,25 +296,26 @@ export function ProgramEditor({
       result.program.weeks.find((w) => w.id === result.context.weekId)?.id ??
         result.program.weeks[0].id,
     );
-    requestAnimationFrame(() => {
-      if (document.querySelector('[role="menu"], [role="dialog"]')) return;
-      const field =
-        result.context.field &&
-        editor.current?.querySelector<HTMLElement>(
-          `[data-history-field="${CSS.escape(result.context.field)}"]`,
-        );
-      if (field) field.focus();
-      else {
-        if (result.context.field) setWeekId(result.program.weeks[0].id);
-        requestAnimationFrame(() => {
-          if (!document.querySelector('[role="menu"], [role="dialog"]'))
-            editor.current
-              ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-              ?.focus();
-        });
-      }
-    });
   }
+  // Restore focus with the history render, before the next user interaction.
+  useLayoutEffect(() => {
+    const context = pendingHistoryFocus.current;
+    if (!context) return;
+    pendingHistoryFocus.current = null;
+    if (document.querySelector('[role="menu"], [role="dialog"]')) return;
+    const field =
+      context.field &&
+      editor.current?.querySelector<HTMLElement>(
+        `[data-history-field="${CSS.escape(context.field)}"]`,
+      );
+    if (field) {
+      field.focus();
+      return;
+    }
+    const target = context.field ? draft.weeks[0].id : week.id;
+    if (target !== week.id) setWeekId(target);
+    focusWeekTab(target);
+  }, [draft, week.id]);
   function ownsShortcut(target: EventTarget | null) {
     return (
       target instanceof HTMLElement &&
