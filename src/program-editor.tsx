@@ -158,6 +158,7 @@ export function ProgramEditor({
   } = useProgramSave(program, onSaved);
   const { calculations } = useCalculations(draft);
   const [weekId, setWeekId] = useState(program.weeks[0].id);
+  const pendingCopyFocus = useRef<string | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [openMenu, setOpenMenu] = useState<"programs" | "settings" | null>(
     null,
@@ -341,6 +342,10 @@ export function ProgramEditor({
     setMovingRow(null);
     setSessionDrag(null);
     setSelectedSessionId(null);
+    if (pendingCopyFocus.current === week.id) {
+      pendingCopyFocus.current = null;
+      focusWeekTab(week.id);
+    }
   }, [week.id]);
   useEffect(() => {
     const clearSelection = (event: Event) => {
@@ -622,8 +627,8 @@ export function ProgramEditor({
         ],
       };
     }, target.id);
+    pendingCopyFocus.current = copy.id;
     setWeekId(copy.id);
-    requestAnimationFrame(() => focusWeekTab(copy.id));
   }
   return (
     <div

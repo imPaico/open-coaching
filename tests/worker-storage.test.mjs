@@ -111,6 +111,7 @@ function startWorker(t, seed) {
       sqliteForTest: { installOpfsSAHPoolVfs: async () => sqlitePool },
       coreForTest: readFileSync("./src/wasm/training_core_bg.wasm"),
       convertIntensityForTest: convertIntensity,
+      AbortSignal,
       navigator: {
         locks: { request: async (_, __, fn) => fn({}) },
         storage: { getDirectory: () => {} },

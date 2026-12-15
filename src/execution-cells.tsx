@@ -114,7 +114,10 @@ export function ExecutionCells({
   };
   const events = {
     onFocusCapture: (event: React.FocusEvent<HTMLTableCellElement>) => {
+      if (!event.currentTarget.contains(event.target)) return;
       onFocus();
+      // Scrolling a sticky control on pointer focus can move it before pointerup.
+      if (event.target.matches("button:not(:focus-visible)")) return;
       event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
     },
     onCopy: (e: React.ClipboardEvent) => e.stopPropagation(),

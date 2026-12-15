@@ -288,7 +288,9 @@ for (const width of [1487, 390]) {
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.getByRole("button", { name: "Annulla", exact: true }).click();
     await expect(actual(page, "kg", 3)).toHaveValue("70");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await remove.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
     await page
       .getByRole("button", { name: "Rimuovi serie", exact: true })
       .click();

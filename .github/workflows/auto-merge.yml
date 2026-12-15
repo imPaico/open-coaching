@@ -1,0 +1,59 @@
+name: Auto-merge
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.repository == 'imPaico/open-coaching' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      # Solo metadati GitHub. Non fare checkout o leggere cache e artifact della PR.
+      - name: Verifica la PR e integra il commit collaudato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(jq '.workflow_run' "$GITHUB_EVENT_PATH")
+          sha=$(jq -r '.head_sha' <<< "$run")
+          number=$(jq -r '
+            .pull_requests | select(length == 1) | .[0] |
+            select(.base.ref == "main") | .number
+          ' <<< "$run")
+          if [[ ! "$number" =~ ^[0-9]+$ || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Nessuna PR univoca verso main."
+            exit 0
+          fi
+
+          api="repos/$GITHUB_REPOSITORY"
+          run_id=$(jq -r '.id' <<< "$run")
+          attempt=$(jq -r '.run_attempt' <<< "$run")
+          jobs=$(gh api "$api/actions/runs/$run_id/attempts/$attempt/jobs")
+          jq -e 'any(.jobs[]; .name == "Open Coaching CI" and .conclusion == "success")' <<< "$jobs" >/dev/null
+
+          pr=$(gh api "$api/pulls/$number")
+          if ! jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+            .state == "open" and .draft == false and
+            .user.id == 33548694 and .user.type == "User" and
+            .base.ref == "main" and .base.repo.full_name == $repo and
+            .head.repo.full_name == $repo and .head.sha == $sha
+          ' <<< "$pr" >/dev/null; then
+            echo "PR non idonea oppure aggiornata dopo i test."
+            exit 0
+          fi
+
+          gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --squash --auto --match-head-commit "$sha"

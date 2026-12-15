@@ -12,6 +12,14 @@ Archivio nuovo: schema v13 (migrazioni da v1–v12, conversioni transazionali pe
 
 Eseguire npm run build e npm run test:unit. Usare Playwright e Axe con profili isolati per i test di interfaccia. Le porte e i requisiti sono descritti nel README. Tenere separati i dati di prova dagli archivi personali. Nessun push o pubblicazione impliciti.
 
+## Sviluppo e pull request
+
+- Controllare lo stato Git e partire dall'ultimo `origin/main` con un branch `codex/<tipo>-<descrizione>` dedicato a una sola modifica logica. Preservare il lavoro in corso, usando un worktree separato se necessario. Non includere modifiche estranee.
+- Usare Conventional Commits (`feat`, `fix`, `refactor`, `test`, `ci`, `docs`, `chore`). Ogni feature richiede test del nuovo comportamento. Per un bug riproducibile, aggiungere un test di regressione e verificarlo prima e dopo la correzione. Registrare i nuovi test nelle suite eseguite da `npm test`.
+- Verificare migrazione, conservazione dei dati e rollback per le modifiche al database. Per le modifiche visive significative verificare Playwright e Axe con profili isolati. Usare dati sintetici e servizi esterni simulati. Vietati `test.only`, esclusioni o controlli indeboliti per far passare la CI.
+- Eseguire build, unitari e test browser pertinenti. Preparare commit e descrizione con il template. Pubblicare branch e PR solo su richiesta. Durante lo sviluppo aprire una bozza. Dichiararla pronta solo quando è prevista l'integrazione automatica.
+- Seguire le esecuzioni su GitHub, diagnosticare i fallimenti e correggere quelli causati dalla modifica sullo stesso branch. Se la PR è destinata al merge, verificarne l'esito e il commit su `main`. Comunicare link, test svolti e impedimenti rimasti. Vedere [Procedura di integrazione](docs/ci.md).
+
 Programmi: autosalvataggio locale dopo 500 ms, coda seriale e flush prima di uscire/esportare. Conservare la bozza sugli errori, non sovrascriverla con risposte precedenti. Nomi esercizi fotografati nelle righe e riferimento catalogo opzionale; il testo libero non crea esercizi. Copie con nuovi ID, almeno una settimana. Incolla TSV validato atomicamente entro sei colonne. Backup v1 supportati con avviso esplicito di assenza programmi; v2 include tutta la libreria. Verificare cicli delle cartelle, riferimenti, ordinamenti e rollback.
 
 Nell’editor mantenere accessibili il ritorno alla cartella, il cambio programma, il menu del blocco, i massimali, la cronologia, la guida e il download locale. Le azioni della settimana sono nel menu contestuale dei tab in basso, accessibile con clic destro, Shift+F10 o pressione lunga. Mostrare esplicitamente errori e possibilità di recupero.
