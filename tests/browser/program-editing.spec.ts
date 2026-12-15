@@ -173,7 +173,10 @@ for (const viewport of [
       expect(
         Math.abs(bounds.y + bounds.height - viewport.height),
       ).toBeLessThanOrEqual(1);
-      expect(bounds.x).toBe(viewport.width > 760 ? 240 : 0);
+      const sidebar = (await page
+        .getByRole("complementary", { name: "Navigazione principale" })
+        .boundingBox())!;
+      expect(bounds.x).toBe(viewport.width > 760 ? sidebar.x + sidebar.width : 0);
       expect(bounds.width).toBe(viewport.width - bounds.x);
       expect(
         await page.evaluate(

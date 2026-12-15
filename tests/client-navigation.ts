@@ -1,5 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 
+async function openProgramLibrary(page: Page) {
+  await page.getByRole("tab", { name: "Programmi", exact: true }).click();
+  // Wait for the lazy library before callers choose between Crea and Nuovo.
+  await expect(
+    page
+      .getByRole("tabpanel", { name: "Programmi" })
+      .getByRole("heading", { name: "Programmi", exact: true }),
+  ).toBeAttached();
+}
+
 /** Enter a real client library through the UI, creating this test's client if needed. */
 export async function openClient(page: Page, name = "Cliente test") {
   await page.getByRole("button", { name: "Clienti", exact: true }).click();
@@ -9,8 +19,7 @@ export async function openClient(page: Page, name = "Cliente test") {
   });
   if (await dashboardBack.count()) await dashboardBack.click();
   if (await page.getByRole("heading", { name, exact: true }).count()) {
-    await page.getByRole("tab", { name: "Programmi", exact: true }).click();
-    return;
+    return openProgramLibrary(page);
   }
   const back = page.getByRole("button", {
     name: "Tutti i clienti",
@@ -29,7 +38,7 @@ export async function openClient(page: Page, name = "Cliente test") {
   }
   await page.getByRole("button", { name, exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Programmi", exact: true }).click();
+  await openProgramLibrary(page);
 }
 
 /** Populate a calendar day when a regression case needs an editable session. */
