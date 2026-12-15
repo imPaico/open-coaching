@@ -6,6 +6,7 @@ import { exportRows, prepareProgramSheets } from "../src/program-sheet.ts";
 import { newProgram, newRow } from "../src/programs.ts";
 import { calculateProgram, defaultCalculator } from "../src/intensity.ts";
 import type { Program } from "../src/model.ts";
+import { clientLifts } from "../src/client-lifts.ts";
 
 export function workbookFixture(): Program {
   return {
@@ -76,6 +77,34 @@ async function read(
   );
   return workbook;
 }
+
+test("XLSX usa il massimale associato e il passo della variante nelle formule e nei risultati", async () => {
+  const program = workbookFixture();
+  const calc = program.calculation!;
+  const press = "fedb:Bench_Press_-_Powerlifting";
+  const bench = clientLifts[1].id;
+  calc.config.maximumReferences = { [press]: bench };
+  calc.config.steps = { [press]: 2.5 };
+  calc.maxima[0] = { ...calc.maxima[0], exercise_id: bench, step: 5 };
+  const row = program.weeks[0].sessions[0].rows[0];
+  Object.assign(row, {
+    exercise_id: press,
+    exercise_name: "Bench Press - Powerlifting",
+    reps: 5,
+  });
+  const book = await read(program);
+  const cells = book.getWorksheet("_Calcoli")!;
+  assert.equal(cells.getCell("D1").value, 100);
+  assert.equal(cells.getCell("E1").value, 2.5);
+  const load = book.worksheets[0].getCell("D4");
+  assert.match(load.formula, /'_Calcoli'!\$D\$1/);
+  assert.equal(load.result, "80–82,5 kg");
+  row.intensity = "80%";
+  calc.maxima.push({ ...calc.maxima[0], exercise_id: press, kg: 90, step: 1 });
+  const specific = await read(program);
+  assert.equal(specific.getWorksheet("_Calcoli")!.getCell("D1").value, 90);
+  assert.equal(specific.worksheets[0].getCell("D4").result, 72);
+});
 
 test("XLSX contiene prescrizione, classificazione e tag; campi cliente vuoti e sbloccati", async () => {
   const program = workbookFixture(),

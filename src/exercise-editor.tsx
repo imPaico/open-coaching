@@ -1,7 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field, FieldLabel, FieldGroup } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+  FieldGroup,
+} from "@/components/ui/field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { clientLifts } from "./client-lifts";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +32,7 @@ import type { Classification, Exercise, Tag } from "./model";
 
 export function ExerciseEditor({
   exercise,
+  maximumReference,
   groups,
   classifications,
   tags,
@@ -27,6 +41,7 @@ export function ExerciseEditor({
   onTagCreated,
 }: {
   exercise?: Exercise;
+  maximumReference?: string;
   groups?: import("./model").ClassificationGroup[];
   classifications: Classification[];
   tags: Tag[];
@@ -42,6 +57,7 @@ export function ExerciseEditor({
     exercise?.classification_id ?? null,
   );
   const [name, setName] = useState(exercise?.name ?? "");
+  const [reference, setReference] = useState(maximumReference ?? "specific");
   const [links, setLinks] = useState(
     exercise?.tags ??
       (tags.some((t) => t.id === unclassified.id)
@@ -60,6 +76,7 @@ export function ExerciseEditor({
         name,
         tags: links,
         classification_id: classificationId,
+        maximumReference: reference === "specific" ? null : reference,
       });
       await onSaved();
     } catch (e) {
@@ -120,6 +137,37 @@ export function ExerciseEditor({
                   disabled={busy}
                   onChange={(c) => setClassificationId(c?.id ?? null)}
                 />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="exercise-maximum">
+                  Massimale di riferimento
+                </FieldLabel>
+                <Select
+                  value={reference}
+                  onValueChange={setReference}
+                  disabled={busy}
+                >
+                  <SelectTrigger
+                    id="exercise-maximum"
+                    aria-describedby="exercise-maximum-help"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="specific">
+                      Solo massimale specifico
+                    </SelectItem>
+                    {clientLifts.map((lift) => (
+                      <SelectItem key={lift.id} value={lift.id}>
+                        {lift.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldDescription id="exercise-maximum-help">
+                  Il 1RM specifico ha sempre la precedenza. Per i programmi
+                  esistenti usa “Aggiorna dati di calcolo”.
+                </FieldDescription>
               </Field>
               <ExerciseTagEditor
                 tags={tags}

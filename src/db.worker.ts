@@ -27,6 +27,7 @@ import schema from "./migrations/001.sql?raw";
 import programSchema from "./migrations/002.sql?raw";
 import legacyExportSchema from "./migrations/003.sql?raw";
 import calculationSchema from "./migrations/005.sql?raw";
+import { initialMaximumReferences } from "./client-lifts";
 import {
   upgradeClientHistory,
   isClientLift,
@@ -55,6 +56,7 @@ import {
   validateClient,
   validateProgramCalculation,
   IntensityReferenceError,
+  type Calculator,
   type Client,
 } from "./intensity";
 import classificationSchema from "./migrations/004.sql?raw";
@@ -257,6 +259,43 @@ function insertDefinitions(data: Snapshot) {
       Number(t.active),
     ]);
 }
+function catalogIds() {
+  return new Set(
+    rows<{ id: string }>("SELECT id FROM exercises").map((r) => r.id),
+  );
+}
+
+function readCalculator(
+  source: Database,
+  exerciseIds: Set<string>,
+): Calculator {
+  const configs = rows<{ id: number; data: string }>(
+    "SELECT * FROM calculator_settings",
+    [],
+    source,
+  );
+  if (configs.length > 1 || configs.some((c) => c.id !== 1)) throw invalid();
+  const config: Calculator = configs.length
+    ? JSON.parse(configs[0].data)
+    : defaultCalculator();
+  // Only global settings get defaults. An empty map is a deliberate opt-out.
+  if (config.maximumReferences === undefined)
+    config.maximumReferences = initialMaximumReferences(exerciseIds);
+  return config;
+}
+
+function validateMaximumReferences(config: Calculator, ids: Set<string>) {
+  for (const [id, lift] of Object.entries(config.maximumReferences ?? {}))
+    if (!ids.has(id) || !ids.has(lift)) throw invalid();
+}
+
+function writeCalculator(config: Calculator) {
+  exec(
+    "INSERT INTO calculator_settings(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+    [JSON.stringify(config)],
+  );
+}
+
 function snapshot(source = db): Snapshot {
   const version = Number(source.selectValue("PRAGMA user_version"));
   const legacy = version < 4;
@@ -279,14 +318,7 @@ function snapshot(source = db): Snapshot {
         return client;
       })
     : [];
-  const configs = modern
-    ? rows<{ id: number; data: string }>(
-        "SELECT * FROM calculator_settings",
-        [],
-        source,
-      )
-    : [];
-  if (configs.length > 1 || configs.some((c) => c.id !== 1)) throw invalid();
+  const exerciseIds = new Set(exercises.map((e) => e.id));
   return {
     clients,
     ...readSubscriptions(source, version),
@@ -295,9 +327,12 @@ function snapshot(source = db): Snapshot {
       version >= 11
         ? readDefinitions<ProgramTag>("program_tags", source)
         : initialProgramTags,
-    calculator: configs.length
-      ? JSON.parse(configs[0].data)
-      : defaultCalculator(),
+    calculator: modern
+      ? readCalculator(source, exerciseIds)
+      : {
+          ...defaultCalculator(),
+          maximumReferences: initialMaximumReferences(exerciseIds),
+        },
     classifications: legacy
       ? initialClassifications
       : readClassifications(source, groups, version),
@@ -465,6 +500,7 @@ function validateLibrary(
   validateCalculator(data.calculator ?? defaultCalculator(), legacyIntensity);
   const clientIds = new Set<string>();
   const exerciseIds = new Set(data.exercises.map((e) => e.id));
+  if (data.calculator) validateMaximumReferences(data.calculator, exerciseIds);
   for (const client of data.clients ?? []) {
     validateClient(client);
     validateBodyMeasurements(client.bodyMeasurements);
@@ -528,6 +564,8 @@ function validateLibrary(
     validateExecution(program);
     validateProgramCalendar(program);
     validateProgramCalculation(program, legacyIntensity);
+    if (program.calculation)
+      validateMaximumReferences(program.calculation.config, exerciseIds);
     if (program.client_id && !clientIds.has(program.client_id)) throw invalid();
     if (
       program.calculation?.maxima.some((m) => !exerciseIds.has(m.exercise_id))
@@ -774,9 +812,12 @@ function createDatabase(): Snapshot {
   validateCatalog(initial);
   insertClassifications(initialClassifications);
   insertCatalog(initial);
-  exec("INSERT INTO calculator_settings(id,data) VALUES(1,?)", [
-    JSON.stringify(defaultCalculator()),
-  ]);
+  writeCalculator({
+    ...defaultCalculator(),
+    maximumReferences: initialMaximumReferences(
+      new Set(catalog.map((e) => e.id)),
+    ),
+  });
   const data = snapshot();
   validateLibrary(data);
   if (rows("PRAGMA foreign_key_check").length) throw invalid();
@@ -1538,6 +1579,27 @@ async function handle(r: Request) {
         );
         exec("DELETE FROM exercise_tags WHERE exercise_id=?", [e.id]);
         insertAssociations(e);
+        if (e.maximumReference !== undefined) {
+          const ids = catalogIds();
+          const config = readCalculator(db, ids);
+          if (e.maximumReference === null)
+            delete config.maximumReferences?.[e.id];
+          else {
+            if (
+              !isClientLift(e.maximumReference) ||
+              !ids.has(e.maximumReference)
+            )
+              throw new UserError(
+                "VAL_INPUT",
+                "Massimale di riferimento non valido.",
+              );
+            config.maximumReferences = {
+              ...config.maximumReferences,
+              [e.id]: e.maximumReference,
+            };
+          }
+          writeCalculator(config);
+        }
       });
       return;
     }
@@ -1779,13 +1841,14 @@ async function handle(r: Request) {
     case "saveCalculator":
       try {
         validateCalculator(r.input);
+        const ids = catalogIds();
+        validateMaximumReferences(r.input, ids);
+        // The exercise editor owns these associations, even with an older settings draft.
+        r.input.maximumReferences = readCalculator(db, ids).maximumReferences;
       } catch (error) {
         throw new UserError("VAL_CALCULATOR", (error as Error).message);
       }
-      exec(
-        "INSERT INTO calculator_settings(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-        [JSON.stringify(r.input)],
-      );
+      writeCalculator(r.input);
       return snapshot();
     case "getProgram": {
       const program = readPrograms(db, r.input.id).find(

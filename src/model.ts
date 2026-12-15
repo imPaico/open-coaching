@@ -159,7 +159,10 @@ export type Requests = {
   clearPrograms: { input: undefined; output: Snapshot };
   init: { input: undefined; output: Snapshot };
   snapshot: { input: undefined; output: Snapshot };
-  saveExercise: { input: Omit<Exercise, "source_id">; output: void };
+  saveExercise: {
+    input: Omit<Exercise, "source_id"> & { maximumReference?: string | null };
+    output: void;
+  };
   saveTag: { input: Tag; output: Tag };
   saveFolder: { input: Folder; output: Snapshot };
   deleteFolder: { input: { id: string; clientId: string }; output: Snapshot };
