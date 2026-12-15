@@ -812,12 +812,9 @@ function createDatabase(): Snapshot {
   validateCatalog(initial);
   insertClassifications(initialClassifications);
   insertCatalog(initial);
-  writeCalculator({
-    ...defaultCalculator(),
-    maximumReferences: initialMaximumReferences(
-      new Set(catalog.map((e) => e.id)),
-    ),
-  });
+  // Resolve the initial references against the actual catalog on read.
+  // Backups with a reduced catalog may omit either side of a default pair.
+  writeCalculator(defaultCalculator());
   const data = snapshot();
   validateLibrary(data);
   if (rows("PRAGMA foreign_key_check").length) throw invalid();
