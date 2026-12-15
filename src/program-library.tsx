@@ -606,9 +606,9 @@ export function ProgramLibrary({
             <DialogHeader className="pr-6">
               <DialogTitle>Aggiorna dati di calcolo</DialogTitle>
               <DialogDescription className="[overflow-wrap:anywhere]">
-                Il programma “{refreshing.name}” userà i massimali del cliente e
-                le regole attuali. Gli altri programmi e i file già scaricati
-                non cambiano.
+                Il programma “{refreshing.name}” userà i massimali del cliente,
+                le associazioni degli esercizi e le regole attuali. Gli altri
+                programmi e i file già scaricati non cambiano.
               </DialogDescription>
             </DialogHeader>
             {error && (

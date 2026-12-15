@@ -4,6 +4,8 @@ import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { clientLifts } from "../../src/client-lifts";
+import { newProgram } from "../../src/programs";
 async function bridge(page: Page) {
   await page.addInitScript(() => {
     const Original = window.Worker;
@@ -40,6 +42,143 @@ async function start(page: Page) {
     page.getByRole("heading", { name: "Programmi", exact: true }),
   ).toBeVisible();
 }
+
+test("massimale di riferimento delle varianti, aggiornamento selettivo e backup", async ({
+  page,
+}) => {
+  await bridge(page);
+  await start(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const pick = (name: string) =>
+    page.getByRole("option", { name, exact: true }).click();
+  const press = "fedb:Bench_Press_-_Powerlifting";
+  const name = "Bench Press - Powerlifting";
+  const [, bench, deadlift] = clientLifts;
+  const client = "variant-test";
+  const initial = await request(page, "snapshot");
+  expect(initial.calculator.maximumReferences).toEqual({
+    [press]: bench.id,
+    "fedb:Sumo_Deadlift": deadlift.id,
+  });
+  await request(page, "saveClient", {
+    id: client,
+    name: "Cliente varianti",
+    email: "",
+    archived: false,
+    maxima: [bench, deadlift].map(({ id }, index) => ({
+      exercise_id: id,
+      date: "2026-10-20",
+      step: 2.5,
+      kg: (index + 1) * 100,
+    })),
+  });
+  await page.reload();
+  await openClient(page, "Cliente varianti");
+  await button("Crea programma").click();
+  await page.getByLabel("Nome", { exact: true }).fill("Varianti");
+  await button("Salva").click();
+  await startProgramDay(page);
+  await cell(page, "Esercizio").fill(name);
+  await pick(name);
+  await cell(page, "Reps").fill("5");
+  await cell(page, "Intensità").fill("@8");
+  const result = page.locator(".intensity-result").first();
+  await expect(result).toHaveText("80–82,5 kg");
+  await expect(result).toHaveAttribute(
+    "title",
+    /Calcolato sul massimale Panca di 100 kg/,
+  );
+  await button("Torna alla cartella").click();
+  const other = await request(
+    page,
+    "saveProgram",
+    newProgram("Altro", null, client),
+  );
+  await button("Esercizi").click();
+  await page.getByLabel("Cerca esercizio", { exact: true }).fill(name);
+  await button("Modifica esercizio " + name).click();
+  const reference = page.getByRole("combobox", {
+    name: "Massimale di riferimento",
+    exact: true,
+  });
+  await expect(reference).toHaveText("Panca");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await reference.click();
+  await pick("Solo massimale specifico");
+  await button("Salva").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await openClient(page, "Cliente varianti");
+  await button("Varianti").click();
+  await expect(result).toHaveText("80–82,5 kg");
+  await button("Torna alla cartella").click();
+  await button("Azioni Varianti").click();
+  await button("Aggiorna dati di calcolo").click();
+  await button("Aggiorna programma").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button("Varianti").click();
+  await expect(result).toHaveText("1RM mancante");
+  await button("Torna alla cartella").click();
+  const restored = await page.evaluate(async () => {
+    const req = (window as any).ocRequest;
+    const preview = await req("inspectBackup", await req("export"));
+    return req("restore", preview.token);
+  });
+  expect(restored.calculator.maximumReferences).toEqual({
+    "fedb:Sumo_Deadlift": deadlift.id,
+  });
+  expect(
+    restored.programs.find((p: { id: string }) => p.id === other.id)
+      .calculation,
+  ).toEqual(other.calculation);
+});
+
+test("nuovo esercizio con 1RM configurato, salvataggio atomico e riapertura offline", async ({
+  page,
+  context,
+}) => {
+  await bridge(page);
+  await start(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const reference = page.getByRole("combobox", {
+    name: "Massimale di riferimento",
+    exact: true,
+  });
+  const name = "Paused bench test";
+  const before = await request(page, "snapshot");
+  await button("Esercizi").click();
+  await button("Aggiungi esercizio").click();
+  await page.getByLabel("Nome esercizio").fill(name);
+  await expect(reference).toHaveText("Solo massimale specifico");
+  await reference.click();
+  await page.getByRole("option", { name: "Panca", exact: true }).click();
+  await button("Salva").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const after = await request(page, "snapshot");
+  const exercise = after.exercises.find(
+    (e: { name: string }) => e.name === name,
+  );
+  expect(after.calculator.maximumReferences[exercise.id]).toBe(
+    clientLifts[1].id,
+  );
+  await expect(
+    request(page, "saveExercise", {
+      ...exercise,
+      name: "Rollback",
+      maximumReference: exercise.id,
+    }),
+  ).rejects.toThrow(/Massimale di riferimento/);
+  await request(page, "saveCalculator", before.calculator);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await page.reload();
+  await button("Esercizi").click();
+  await page.getByLabel("Cerca esercizio", { exact: true }).fill(name);
+  await button("Modifica esercizio " + name).click();
+  await expect(reference).toHaveText("Panca");
+});
 
 test.describe("Guida intensità", () => {
   test.use({ hasTouch: true });

@@ -11,6 +11,7 @@ import {
   validateCalculator,
 } from "../src/intensity.ts";
 import { newRow, copySession } from "../src/programs.ts";
+import { clientLifts, initialMaximumReferences } from "../src/client-lifts.ts";
 const config = defaultCalculator();
 const source = {
   ...newRow(),
@@ -34,6 +35,65 @@ const snapshot = {
   captured_at: new Date().toISOString(),
   maxima: [{ exercise_id: "squat", kg: 100, step: 2.5, date: "2026-10-20" }],
 };
+test("varianti: 1RM specifico, riferimento configurato e programmi storici", () => {
+  const [, bench, deadlift] = clientLifts;
+  const press = "fedb:Bench_Press_-_Powerlifting";
+  const sumo = "fedb:Sumo_Deadlift";
+  const references = initialMaximumReferences(
+    new Set([press, sumo, bench.id, deadlift.id]),
+  );
+  const data = {
+    ...snapshot,
+    config: { ...config, maximumReferences: references },
+    maxima: [
+      { ...snapshot.maxima[0], exercise_id: bench.id },
+      { ...snapshot.maxima[0], exercise_id: deadlift.id, kg: 200 },
+    ],
+  };
+  const variant = {
+    ...source,
+    exercise_id: press,
+    classification_id: "classification:panca",
+  };
+  const calc = (exercise_id: string, intensity: string) =>
+    calculateRow({ ...variant, exercise_id, intensity }, session, data);
+  assert.equal(calc(press, "@8").text, "80–82,5 kg");
+  assert.equal(calc(press, "@8").maximumId, bench.id);
+  assert.equal(calc(sumo, "@8").text, "157,5–167,5 kg");
+  assert.equal(calc(press, "80%").kg, 80);
+  assert.equal(calc(sumo, "80%").kg, 160);
+  assert.equal(calc(press, "75kg").maximumId, undefined);
+  assert.equal(
+    calc("fedb:Dumbbell_Bench_Press", "@8").error,
+    "Dato mancante: max1rm",
+  );
+  assert.equal(
+    calculateRow(variant, session, { ...data, config }).error,
+    "Dato mancante: max1rm",
+  );
+  assert.equal(
+    calculateRow(variant, session, { ...data, maxima: [] }).error,
+    "Dato mancante: max1rm",
+  );
+  data.config.steps = { [press]: 1 };
+  assert.equal(calc(press, "77%").kg, 77);
+  data.maxima.push({
+    ...snapshot.maxima[0],
+    exercise_id: press,
+    kg: 90,
+    step: 5,
+  });
+  assert.equal(calc(press, "80%").kg, 70);
+  assert.equal(calc(press, "80%").maximumId, press);
+  delete references[sumo];
+  assert.equal(calc(sumo, "80%").error, "Dato mancante: max1rm");
+  assert.throws(
+    () =>
+      validateCalculator({ ...config, maximumReferences: { [press]: sumo } }),
+    /Massimale di riferimento/,
+  );
+});
+
 test("RTS and verified extension: exact coverage, no extrapolation", () => {
   assert.equal(Object.keys(config.chart).length, 126);
   assert.equal(percent(config.chart, 8, 8), 0.739);

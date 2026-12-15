@@ -382,6 +382,10 @@ export default function App() {
         {editor && (
           <ExerciseEditor
             exercise={editor.exercise}
+            maximumReference={
+              editor.exercise &&
+              data.calculator?.maximumReferences?.[editor.exercise.id]
+            }
             groups={data.classificationGroups}
             classifications={data.classifications}
             tags={data.tags}

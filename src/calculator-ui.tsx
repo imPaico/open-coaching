@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { calculateAsync } from "./intensity-client";
+import { clientLifts } from "./client-lifts";
 import {
   exerciseReference,
   programFingerprint,
@@ -75,8 +76,17 @@ export function IntensityResult({
           ? "Calcolo non disponibile"
           : "";
   const outside = !!weight && !!result?.outside;
+  const maximumId = result?.maximumId ?? result?.relative?.maximumId;
+  const source =
+    clientLifts.find((lift) => lift.id === maximumId)?.name ??
+    (maximumId === row.exercise_id && row.exercise_name
+      ? row.exercise_name
+      : "specifico");
   const label = [
     weight ? `Carico suggerito: ${weight}.` : notice,
+    weight && maximumId && result?.base !== undefined
+      ? `Calcolato sul massimale ${source} di ${result.base.toLocaleString("it-IT")} kg.`
+      : "",
     outside ? "Stima fuori intervallo." : "",
     result?.error ? result.text : "",
   ]

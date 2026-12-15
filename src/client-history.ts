@@ -5,33 +5,13 @@ import {
   type MaxRecord,
 } from "./intensity.ts";
 
-export const clientLifts = [
-  {
-    id: "fedb:Barbell_Full_Squat",
-    name: "Squat",
-    color: "#137960",
-    dash: undefined,
-  },
-  {
-    id: "fedb:Barbell_Bench_Press_-_Medium_Grip",
-    name: "Panca",
-    color: "#3868ad",
-    dash: "7 4",
-  },
-  {
-    id: "fedb:Barbell_Deadlift",
-    name: "Stacco",
-    color: "#96511D",
-    dash: "2 4",
-  },
-] as const;
+import { clientLifts, isClientLift } from "./client-lifts.ts";
+export { clientLifts, isClientLift };
 export type Measurement = MaxRecord & {
   id: string;
   reps?: number;
   order?: number;
 };
-export const isClientLift = (id: string) =>
-  clientLifts.some((lift) => lift.id === id);
 export function liftRecords(history: Measurement[], exerciseId: string) {
   const records = history.filter(
     (m) => m.exercise_id === exerciseId && (m.reps ?? 1) === 1,

@@ -31,6 +31,12 @@ Apri [http://127.0.0.1:4181/](http://127.0.0.1:4181/) in un browser aggiornato, 
 
 Il catalogo **Esercizi** parte da 876 voci e permette di aggiungerne altre. In **Impostazioni** puoi modificare classificazioni, tag, regole di intensità e passi di carico. Ogni programma conserva i propri riferimenti di calcolo. Per applicare nuovi valori a una scheda esistente, apri il menu della scheda e scegli **Aggiorna dati di calcolo**.
 
+### Massimali delle varianti
+
+In **Esercizi**, quando aggiungi o modifichi una variante, scegli il **Massimale di riferimento**. Per RPE e percentuali il programma usa prima il 1RM specifico dell’esercizio. Se manca, usa quello dell’alzata scelta. Con **Solo massimale specifico** disattivi questa associazione. La classificazione e il passo di carico della variante restano indipendenti.
+
+Le due associazioni iniziali sono **Bench Press - Powerlifting → Panca** e **Sumo Deadlift → Stacco**. Per applicarle a un programma esistente scegli **Programmi → ⋯ → Aggiorna dati di calcolo** e conferma. L’operazione aggiorna anche i massimali e le regole del programma selezionato. Per ottenere un foglio aggiornato scarica un nuovo file.
+
 ## Collegare Google Workspace (facoltativo)
 
 In **Impostazioni → Integrazioni → Google Workspace** puoi collegare il tuo account e controllare Calendar, Drive e Fogli. Puoi continuare a usare Open Coaching offline senza configurare Google. Per consegnare un programma su Drive devi scegliere esplicitamente di generare o aggiornare il foglio. Misurazioni, massimali e backup restano locali.

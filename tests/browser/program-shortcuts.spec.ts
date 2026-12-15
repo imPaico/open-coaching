@@ -238,6 +238,40 @@ test("selezione a due pressioni, taglio TSV, riempimento e validazione atomica",
   await expect(page.locator('td[data-selected="true"]')).toHaveCount(6);
 });
 
+test("Ripristina non sottrae il focus alla cella prima di Shift+F10", async ({
+  page,
+}) => {
+  await start(page);
+  const exercise = cell(page, 0);
+  await exercise.fill("Barbell Full");
+  await page
+    .getByRole("option", { name: "Barbell Full Squat", exact: true })
+    .click();
+  await undo(page).click();
+  await expect(exercise).toHaveValue("Barbell Full");
+
+  // Return to the cell on the first frame after redo, before a delayed tab focus can run.
+  await redo(page).evaluate((button: HTMLButtonElement) => {
+    button.click();
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLTextAreaElement>(
+          'textarea[data-row="0"][data-col="1"]',
+        )!
+        .focus(),
+    );
+  });
+  await expect(exercise).toHaveValue("Barbell Full Squat");
+  await saved(page);
+  await expect(exercise).toBeFocused();
+  // Use the current focus. Locator.press() would refocus the cell and hide the bug.
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu", { name: "Azioni riga 1" });
+  await expect(
+    menu.getByRole("menuitem", { name: "Elimina riga", exact: true }),
+  ).toBeVisible();
+});
+
 test("struttura: copie ed eliminazioni con ID stabili, attraversamento settimane e catalogo", async ({
   page,
 }) => {

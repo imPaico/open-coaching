@@ -1,4 +1,5 @@
 import type { Program, ProgramRow, ProgramSession } from "./model.ts";
+import { isClientLift } from "./client-lifts.ts";
 
 export type MaxRecord = {
   exercise_id: string;
@@ -30,6 +31,7 @@ export type Calculator = {
   rules: IntensityRule[];
   chart: Record<string, number>;
   steps?: Record<string, number>;
+  maximumReferences?: Record<string, string>;
 };
 export type CalculationSnapshot = {
   config: Calculator;
@@ -61,6 +63,7 @@ export type Calculation = {
   high?: number;
   outside?: boolean;
   base?: number;
+  maximumId?: string;
   relative?: { percent: number; sourceId?: string | null; maximumId?: string };
 };
 // RTS: https://store.reactivetrainingsystems.com/blogs/advanced-concepts/customizing-your-rpe-chart
@@ -401,6 +404,19 @@ export function matchIntensity(
 }
 export const exerciseReference = (row: ProgramRow) =>
   row.calculation?.exercise_id ?? row.exercise_id;
+
+export function resolveMaximum(
+  row: ProgramRow,
+  snapshot?: CalculationSnapshot,
+) {
+  const id = exerciseReference(row);
+  if (!id || !snapshot) return;
+  const specific = snapshot.maxima.find((m) => m.exercise_id === id);
+  if (specific) return specific;
+  const references = snapshot.config.maximumReferences;
+  if (references && Object.hasOwn(references, id))
+    return snapshot.maxima.find((m) => m.exercise_id === references[id]);
+}
 const format = (n: number) =>
   n.toLocaleString("it-IT", { maximumFractionDigits: 2 });
 export function relativePercent(text: string): number | undefined {
@@ -470,14 +486,16 @@ function calculateIndependentRow(
     if (!matched) return { text: row.intensity.trim() ? "Testo libero" : "" };
     result.match = matched;
     result.rule = matched.rule.name;
-    const max = snapshot?.maxima.find(
-      (m) => m.exercise_id === exerciseReference(row),
-    );
+    const max = resolveMaximum(row, snapshot);
     const variables: Record<string, number | undefined> = {
       ...matched.captures,
       reps: row.reps ?? undefined,
       sets: row.sets ?? undefined,
-      max1rm: max?.kg,
+      // Only report a source when the formula actually reads max1rm.
+      get max1rm() {
+        result.maximumId = max?.exercise_id;
+        return max?.kg;
+      },
     };
     result.base = max?.kg;
     const resolve = (formula: string) => {
@@ -651,6 +669,17 @@ export function validateCalculator(value: Calculator, legacy = false) {
       ))
   )
     throw new Error("Passi di carico non validi");
+  const references = value.maximumReferences;
+  if (
+    references !== undefined &&
+    (!references ||
+      typeof references !== "object" ||
+      Array.isArray(references) ||
+      Object.entries(references).some(
+        ([id, lift]) => !id.trim() || id.length > 100 || !isClientLift(lift),
+      ))
+  )
+    throw new Error("Massimale di riferimento non valido");
   const ids = new Set<string>();
   for (const r of value.rules) {
     if (

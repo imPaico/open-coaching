@@ -1,5 +1,5 @@
 import { orderedSessions, dayLabel } from "./program-calendar.ts";
-import { exerciseReference, loadStep } from "./intensity.ts";
+import { resolveMaximum, loadStep } from "./intensity.ts";
 import type { Program, ProgramRow } from "./model.ts";
 
 const filledRow = (row: ProgramRow) =>
@@ -98,12 +98,9 @@ export function prepareProgramSheets(
       for (const row of session.rows) {
         // Keep a stable technical cell even for rows without a visible block.
         references.set(row.id, technical.length);
-        const exercise = exerciseReference(row);
         technical.push({
           row,
-          maximum: program.calculation?.maxima.find(
-            (m) => m.exercise_id === exercise,
-          )?.kg,
+          maximum: resolveMaximum(row, program.calculation)?.kg,
           step: loadStep(row, program.calculation),
         });
         if (!filledRow(row)) continue;
