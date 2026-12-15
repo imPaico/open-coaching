@@ -324,7 +324,21 @@ for (const fault of ["none", "copy", "transaction"])
     if (fault !== "none")
       await routeDb(page, () =>
         fault === "copy"
-          ? `let armed=false,fired=false;self.addEventListener("message",({data})=>{if(data.action==="clearPrograms")armed=true;});const run=pool.importDb.bind(pool);pool.importDb=async function(name,...args){if(armed&&!fired&&name==='/previous.sqlite3'){fired=true;throw new Error('copy fault');}return run(name,...args);};`
+          ? `let armed = false, fired = false;
+             // Arm before the worker queues the operation, not in a later listener.
+             const dispatch = self.onmessage;
+             self.onmessage = function(event) {
+               if (event.data.action === "clearPrograms") armed = true;
+               return dispatch.call(this, event);
+             };
+             const run = pool.importDb.bind(pool);
+             pool.importDb = async function(name, ...args) {
+               if (armed && !fired && name === "/previous.sqlite3") {
+                 fired = true;
+                 throw new Error("copy fault");
+               }
+               return run(name, ...args);
+             };`
           : `let fired=false;const run=db.exec.bind(db);db.exec=function(...args){const sql=String(typeof args[0]==='string'?args[0]:args[0]?.sql);if(!fired&&sql==='DELETE FROM google_exports; DELETE FROM program_rows; DELETE FROM program_sessions; DELETE FROM program_weeks; DELETE FROM programs;'){fired=true;run(...args);throw new Error('fault');}return run(...args);};`,
       );
     await create(page);
@@ -484,7 +498,7 @@ for (const width of [1487, 390])
       ),
     ).toBe(true);
     await page.screenshot({
-      path: `/private/tmp/oc-session-selected-${width}.png`,
+      path: test.info().outputPath(`oc-session-selected-${width}.png`),
     });
     await page
       .locator(".program-reference-maxima")

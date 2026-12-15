@@ -76,6 +76,28 @@ test("avvio su Clienti, branding, nessun modulo escluso e archivio isolato", asy
   expect(errors).toEqual([]);
 });
 
+test("avvio durante il rilascio del lock precedente senza ricarica manuale", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  const clients = { name: "Clienti", exact: true } as const;
+  await expect(page.getByRole("heading", clients)).toBeVisible();
+  const next = await context.newPage();
+  await next.goto("/");
+  await next.waitForFunction(
+    async () => {
+      const { held, pending } = await navigator.locks.query();
+      const database = (lock: LockInfo) => lock.name === "open-coaching-database";
+      return held?.some(database) && pending?.some(database);
+    },
+    undefined,
+    { timeout: 5000 },
+  );
+  await page.close();
+  await expect(next.getByRole("heading", clients)).toBeVisible();
+});
+
 test("una seconda scheda è bloccata e può riaprire dopo la chiusura della prima", async ({
   page,
   context,
