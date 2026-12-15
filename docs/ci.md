@@ -16,6 +16,8 @@ Il workflow **Auto-merge** controlla i metadati della PR e lo SHA verificato. Gi
 
 ## Se un controllo fallisce
 
+La suite browser mostra i risultati dei singoli test e si ferma dopo cinque fallimenti. Un solo errore blocca già il merge. Se annulli il job, GitHub può conservare solo i file generati prima dell’interruzione e la disponibilità del report non è garantita.
+
 1. Apri **Checks → Open Coaching CI** e leggi il primo passaggio fallito. Per un errore browser scarica l'artifact dalla pagina dell'esecuzione entro sette giorni. I risultati sono separati per `app` e `demo`.
 2. Apri il report estratto con `npx playwright show-report playwright-report/app` oppure `npx playwright show-report playwright-report/demo`. Per una trace usa `npx playwright show-trace percorso/trace.zip`.
 3. Riproduci il problema con dati sintetici e correggilo nello stesso branch. Se la causa è un disservizio temporaneo, usa **Re-run jobs** dopo averlo verificato. Evita esclusioni e tentativi ripetuti per nascondere test instabili.
