@@ -104,5 +104,3 @@ for (const disconnect of [false, true])
     await send();
     assert.equal(res.status, 200);
   });
-
-test("Collaudo CI in bozza", () => assert.fail("Errore intenzionale della PR di collaudo"));
