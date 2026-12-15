@@ -73,15 +73,15 @@ jobs:
       - name: Playwright e Axe
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/app
-        run: npm run test:e2e -- --forbid-only --reporter=github,html --output=test-results/app
+        run: npm run test:e2e -- --forbid-only --max-failures=5 --reporter=list,github,html --output=test-results/app
 
       - name: Playwright demo
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/demo
-        run: npx playwright test --config playwright.demo.config.ts --forbid-only --reporter=github,html --output=test-results/demo
+        run: npx playwright test --config playwright.demo.config.ts --forbid-only --max-failures=5 --reporter=list,github,html --output=test-results/demo
 
       - name: Salva report, screenshot e trace
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-${{ github.run_id }}-${{ github.run_attempt }}
