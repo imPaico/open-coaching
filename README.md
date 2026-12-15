@@ -33,7 +33,7 @@ Il catalogo **Esercizi** parte da 876 voci e permette di aggiungerne altre. In *
 
 ## Collegare Google Workspace (facoltativo)
 
-In **Impostazioni → Integrazioni → Google Workspace** puoi collegare il tuo account e controllare Calendar, Drive e Fogli. Puoi continuare a usare Open Coaching offline senza configurare Google. Non vengono sincronizzati programmi, appuntamenti, backup o dati dei clienti.
+In **Impostazioni → Integrazioni → Google Workspace** puoi collegare il tuo account e controllare Calendar, Drive e Fogli. Puoi continuare a usare Open Coaching offline senza configurare Google. Per consegnare un programma su Drive devi scegliere esplicitamente di generare o aggiornare il foglio. Misurazioni, massimali e backup restano locali.
 
 ### Configurazione assistita
 
@@ -46,10 +46,20 @@ Apri la cartella del progetto con un assistente IA e incolla il messaggio seguen
 1. Apri l'app con il profilo e l'indirizzo abituali. Scegli **Copia origine**. Non cambiare porta per collegare Google.
 2. Nel tuo progetto [Google Cloud](https://console.cloud.google.com/) abilita Google Calendar API, Google Drive API e Google Sheets API. Configura [Google Auth Platform](https://developers.google.com/workspace/guides/configure-oauth-consent) e, per un account personale, aggiungiti agli utenti di prova del pubblico esterno in modalità Test. Concedi solo `https://www.googleapis.com/auth/drive.file` e `https://www.googleapis.com/auth/calendar.app.created`. Questi permessi consentono di gestire file usati dall'app e calendari creati dall'app.
 3. Crea un [client OAuth di tipo Applicazione web](https://console.cloud.google.com/auth/clients). Inserisci il valore copiato nelle **Origini JavaScript autorizzate**. Incolla nell'app solo l'ID pubblico che termina con `.apps.googleusercontent.com`, poi premi **Salva configurazione**. Non servono chiavi API, segreti client o file JSON. Tieni password e codici fuori dalla chat.
-4. Premi **Connetti Google** e scegli l'account. Drive verifica l'identità disponibile. In **Verifica connessione** scegli **Solo Calendar e Drive** per leggere i colori di Calendar e controllare l'account senza creare file. **Verifica con Fogli** crea anche un foglio vuoto, ne controlla l'ID e lo sposta nel cestino di Drive. Se necessario usa **Riprova pulizia** prima di ricaricare la pagina. In caso di interruzione controlla in Drive i file “Open Coaching · Prova” con l'orario della prova.
+4. Premi **Connetti Google** e scegli l'account. A ogni accesso l'app verifica automaticamente i servizi autorizzati. Legge i colori di Calendar e l'identità di Drive. Se Drive risponde, crea un foglio vuoto, ne controlla l'ID e lo sposta nel cestino. Puoi cambiare sezione durante la prova. Trovi gli esiti in **Impostazioni → Integrazioni**. Se un controllo fallisce puoi usare **Riprova verifica**. Se resta un documento usa **Riprova pulizia** con lo stesso account prima di ricaricare la pagina. In caso di interruzione controlla in Drive i file “Open Coaching · Prova” con l'orario della prova.
 5. Per il collaudo con un progetto di prova autorizzato dal proprietario, verifica che tutte le schede riportino **Verificato** e che il foglio sia nel cestino. Ricarica l'app e controlla che resti solo l'ID. Riconnettiti e prova la revoca solo se autorizzato. I test Playwright in `tests/browser/google-workspace.spec.ts` simulano Google e non richiedono credenziali.
 
 Il browser conserva l'ID per origine, separatamente dall'archivio. L'accesso dura fino alla scadenza, alla chiusura o al ricaricamento della scheda. **Disconnetti** chiude la sessione locale. **Revoca autorizzazioni** ritira il consenso al progetto su Google. **Rimuovi configurazione** dopo la disconnessione dimentica l'ID in questo browser. Se il popup non si apre, consentilo per l'origine corrente. Per altri problemi consulta la sezione finale della skill.
+
+### Consegnare un programma con Google Fogli
+
+1. Nel profilo del cliente apri **Programmi → Genera foglio**. Puoi esplorare le tre anteprime anche senza connessione. **Schede** affianca le serie, **Diario** le dispone in verticale e **Panoramica** aggiunge un riepilogo navigabile. Completa eventuali serie mancanti da 1 a 100.
+2. Controlla l'account e il percorso **Il mio Drive → Open Coaching → Nome cliente**. L'app cerca solo cartelle e file contrassegnati dall'app stessa. Controlla i permessi delle cartelle già condivise. Il foglio comprende il nome del cliente, le prescrizioni, le note e i carichi fissi del programma salvato. I risultati locali e i commenti privati restano sul dispositivo.
+3. Per concedere accesso al singolo documento seleziona **Invita come editor**, verifica l'indirizzo dell'anagrafica e conferma. Se l'invito fallisce usa **Riprova invito**. Il cliente compila le celle azzurre direttamente sul foglio.
+4. **Apri** porta al documento. **Aggiorna** conserva lo stesso link anche cambiando formato. Le serie sono riconosciute per riga e numero progressivo. Se una modifica eliminerebbe risultati o feedback, l'app ferma l'aggiornamento. Ripristina la prescrizione corrispondente prima di riprovare. Evita modifiche strutturali manuali e non intervenire sul foglio mentre si aggiorna.
+5. Se la connessione si interrompe durante la scrittura, riconnettiti con lo stesso account e riapri la finestra. Se compare **Ripristina celle**, attendi due minuti dall'inizio dell'operazione e verifica che nessun altro aggiornamento sia in corso prima di sbloccare le celle.
+
+Il foglio non si sincronizza automaticamente con l'editor. I risultati su Google restano nel documento e non sono inclusi nel backup locale. Eliminare un programma dall'app non cancella la copia su Drive.
 
 ## Dati e passaggio dalla v1
 
