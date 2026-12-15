@@ -78,7 +78,7 @@ test("emits the files required by Sites packaging", async () => {
   await access(new URL("../dist/.openai/hosting.json", import.meta.url));
 });
 
-test("Workspace endpoints are confined to the optional settings chunk", async () => {
+test("Workspace endpoints are confined to the shared optional Google chunk", async () => {
   const root = new URL("../dist/client/", import.meta.url);
   const items = await readdir(root, { recursive: true });
   let integrations = 0;
@@ -86,9 +86,13 @@ test("Workspace endpoints are confined to the optional settings chunk", async ()
     (name) => /\.(js|css|html|webmanifest)$/.test(name) && !name.includes("._"),
   )) {
     const source = await readFile(new URL(name, root), "utf8");
-    if (/^assets\/google-settings-[\w-]+\.js$/.test(name)) {
+    if (/^assets\/google-workspace-[\w-]+\.js$/.test(name)) {
       integrations++;
       assert.match(source, /accounts\.google\.com\/gsi\/client/);
+      assert.match(source, /calendar\/v3\/colors/);
+      assert.match(source, /sheets\.googleapis\.com\/v4\/spreadsheets/);
+      assert.match(source, /www\.googleapis\.com\/drive\/v3/);
+      assert.match(source, /docs\.google\.com\/spreadsheets/);
       assert.doesNotMatch(source, /client_secret|refresh_token|VITE_GOOGLE/);
       continue;
     }

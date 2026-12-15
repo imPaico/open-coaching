@@ -23,6 +23,7 @@ async function setup(page: Page) {
   const calls: string[] = [];
   const logs: string[] = [];
   const mock = {
+    email: "coach@example.test",
     failCleanup: false,
     failRead: false,
     calendarStatus: 200,
@@ -81,7 +82,7 @@ async function setup(page: Page) {
         case "/calendar/v3/colors":
           return respond({ kind: "calendar#colors" }, mock.calendarStatus);
         case "/drive/v3/about":
-          return respond({ user: { emailAddress: "coach@example.test" } });
+          return respond({ user: { emailAddress: mock.email } });
         case "/v4/spreadsheets":
           expect(req.postDataJSON()).toEqual({
             properties: {
@@ -121,13 +122,8 @@ async function connect(page: Page) {
   await button(page, "Connetti Google").click();
   await expect(button(page, "Disconnetti")).toBeEnabled();
 }
-async function withSheets(page: Page) {
-  await button(page, "Verifica connessione").click();
-  await button(page, "Verifica con Fogli").click();
-  await expect(button(page, "Verifica connessione")).toBeEnabled();
-}
 
-test("collegamento esplicito, prova confermata, accessibilità e nessun dato Google nel backup", async ({
+test("collegamento esplicito, verifica automatica, accessibilità e nessun dato Google nel backup", async ({
   page,
 }) => {
   const { calls, logs } = await setup(page);
@@ -139,16 +135,14 @@ test("collegamento esplicito, prova confermata, accessibilità e nessun dato Goo
     "select_account",
   ]);
   await expect(page.getByText("coach@example.test")).toBeVisible();
-  await expect(card(page, "Fogli")).toContainText("Autorizzato");
-  await button(page, "Verifica connessione").click();
-  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(calls).toEqual(["GET /gsi/client", "GET /drive/v3/about"]);
-  await button(page, "Verifica connessione").click();
-  await button(page, "Solo Calendar e Drive").click();
-  await expect(card(page, "Calendar")).toContainText("Verificato");
-  expect(calls.some((c) => c.startsWith("POST"))).toBe(false);
-  await withSheets(page);
+  await expect(button(page, "Verifica connessione")).toHaveCount(0);
+  expect(calls.slice(0, 3).sort()).toEqual([
+    "GET /calendar/v3/colors",
+    "GET /drive/v3/about",
+    "GET /gsi/client",
+  ]);
+  expect(calls).toHaveLength(6);
   expect(calls.slice(-3)).toEqual([
     "POST /v4/spreadsheets",
     "GET /v4/spreadsheets/test-sheet",
@@ -199,7 +193,6 @@ test("consenso parziale, disconnessione locale, revoca e rimozione", async ({
   const { calls } = await setup(page);
   await page.evaluate((scope) => ((window as any).grants = scope), calendar);
   await connect(page);
-  await button(page, "Verifica connessione").click();
   await expect(card(page, "Calendar")).toContainText("Verificato");
   for (const name of ["Drive", "Fogli"])
     await expect(card(page, name)).toContainText("Autorizzazione mancante");
@@ -209,6 +202,7 @@ test("consenso parziale, disconnessione locale, revoca e rimozione", async ({
   await page.evaluate((scope) => ((window as any).grants = scope), drive);
   await connect(page);
   await expect(card(page, "Calendar")).toContainText("Autorizzazione mancante");
+  await expect(card(page, "Fogli")).toContainText("Verificato");
   await button(page, "Revoca autorizzazioni").click();
   await button(page, "Conferma revoca").click();
   await expect(button(page, "Connetti Google")).toBeEnabled();
@@ -223,9 +217,8 @@ test("pulizia ritentabile sullo stesso ID e cestino anche se la lettura fallisce
   page,
 }) => {
   const { calls, mock } = await setup(page);
-  await connect(page);
   mock.failCleanup = true;
-  await withSheets(page);
+  await connect(page);
   await expect(
     page.getByRole("link", { name: "Apri il foglio di prova" }),
   ).toHaveAttribute(
@@ -238,10 +231,32 @@ test("pulizia ritentabile sullo stesso ID e cestino anche se la lettura fallisce
   await expect(card(page, "Fogli")).toContainText("Verificato");
   expect(calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);
   expect(calls.filter((c) => c.startsWith("PATCH"))).toHaveLength(2);
+  await button(page, "Disconnetti").click();
   mock.failRead = true;
-  await withSheets(page);
+  await connect(page);
   await expect(card(page, "Fogli")).toContainText("HTTP 500");
   expect(calls.at(-1)).toBe("PATCH /drive/v3/files/test-sheet");
+});
+
+test("recupero della prova solo con lo stesso account", async ({ page }) => {
+  const { calls, mock } = await setup(page);
+  mock.failCleanup = true;
+  await connect(page);
+  await expect(card(page, "Fogli")).toContainText("Errore");
+  await button(page, "Disconnetti").click();
+  mock.email = "secondo@example.test";
+  mock.failCleanup = false;
+  await connect(page);
+  await expect(button(page, "Riprova pulizia")).toBeDisabled();
+  await expect(card(page, "Fogli")).toContainText("account che ha creato");
+  expect(calls.filter((c) => c.startsWith("PATCH"))).toHaveLength(1);
+  await button(page, "Disconnetti").click();
+  mock.email = "coach@example.test";
+  await connect(page);
+  await expect(card(page, "Fogli")).toContainText("Verificato");
+  await expect(button(page, "Riprova pulizia")).toHaveCount(0);
+  expect(calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);
+  expect(calls.filter((c) => c.startsWith("PATCH"))).toHaveLength(2);
 });
 
 test("errori di popup, rete, API disabilitata, 401 e scadenza con riconnessione", async ({
@@ -254,20 +269,21 @@ test("errori di popup, rete, API disabilitata, 401 e scadenza con riconnessione"
   await button(page, "Connetti Google").click();
   await expect(page.getByText(/Popup bloccato/)).toBeVisible();
   await page.evaluate(() => ((window as any).mockPopup = ""));
-  await connect(page);
   mock.offline = true;
-  await withSheets(page);
+  await connect(page);
   await expect(card(page, "Drive")).toContainText("non raggiungibile");
   expect(calls.some((c) => c.startsWith("POST"))).toBe(false);
+  await page.context().setOffline(true);
   mock.offline = false;
   mock.calendarStatus = 403;
-  await withSheets(page);
+  await page.context().setOffline(false);
   await expect(card(page, "Calendar")).toContainText("Accesso negato");
   await expect(card(page, "Fogli")).toContainText("Verificato");
   mock.calendarStatus = 401;
-  await button(page, "Verifica connessione").click();
-  await button(page, "Solo Calendar e Drive").click();
+  await button(page, "Riprova verifica").click();
   await expect(page.getByText(/Sessione scaduta/)).toBeVisible();
+  expect(calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);
+  mock.calendarStatus = 200;
   await page.evaluate(() => ((window as any).duration = 1));
   await connect(page);
   await expect(button(page, "Connetti Google")).toBeEnabled();

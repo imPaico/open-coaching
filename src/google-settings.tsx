@@ -30,7 +30,9 @@ import {
   disconnectGoogle,
   revokeGoogle,
   verifyGoogle,
+  verificationInfo,
   retrySheetCleanup,
+  sheetUrl,
 } from "./google-workspace";
 
 const prompt =
@@ -52,7 +54,7 @@ const services = [
     "sheets",
     Sheet,
     "Google Fogli",
-    "Con la tua conferma crea, legge e cestina un foglio vuoto.",
+    "Crea, legge e cestina automaticamente un foglio vuoto.",
   ],
 ] as const;
 
@@ -89,12 +91,16 @@ export default function GoogleSettings() {
     results,
     account,
     pendingId,
+    pendingAccountId,
+    accountId,
     error,
     notice,
   } = useSyncExternalStore(subscribeWorkspace, getWorkspace);
   const [draft, setDraft] = useState(clientId);
-  const canTestSheets =
-    !pendingId && results.sheets?.status !== "Autorizzazione mancante";
+  const canRetry =
+    results.calendar?.status === "Errore" ||
+    results.drive?.status === "Errore" ||
+    (!pendingId && results.sheets?.status === "Errore");
   const changed = draft.trim() !== clientId;
   const disabled = !!busy;
   return (
@@ -160,9 +166,9 @@ export default function GoogleSettings() {
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        Il collegamento è facoltativo e serve solo a verificare le API. I dati
-        dei clienti restano sul dispositivo. Dopo il ricaricamento o alla
-        scadenza dovrai riconnetterti.
+        Il collegamento è facoltativo. {verificationInfo} Puoi generare e
+        condividere i fogli dal profilo cliente in Programmi. Dopo il
+        ricaricamento o alla scadenza dovrai riconnetterti.
       </p>
       <div className="grid min-w-0 gap-5 md:grid-cols-2">
         <div className="grid min-w-0 content-start gap-2">
@@ -281,43 +287,11 @@ export default function GoogleSettings() {
             )}
           </>
         )}
-        {connected &&
-          (canTestSheets ? (
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button disabled={disabled}>Verifica connessione</Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-lg">
-                <DialogHeader>
-                  <DialogTitle>Vuoi verificare anche Google Fogli?</DialogTitle>
-                  <DialogDescription>
-                    Verificheremo Calendar e Drive. Se includi Fogli, creeremo
-                    un foglio vuoto nel tuo Drive, ne leggeremo l’ID e lo
-                    sposteremo nel cestino. Il cestino non verrà svuotato.
-                  </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                  <DialogClose asChild>
-                    <Button
-                      variant="outline"
-                      onClick={() => verifyGoogle(false)}
-                    >
-                      Solo Calendar e Drive
-                    </Button>
-                  </DialogClose>
-                  <DialogClose asChild>
-                    <Button onClick={() => verifyGoogle(true)}>
-                      Verifica con Fogli
-                    </Button>
-                  </DialogClose>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          ) : (
-            <Button disabled={disabled} onClick={() => verifyGoogle(false)}>
-              Verifica connessione
-            </Button>
-          ))}
+        {connected && canRetry && (
+          <Button disabled={disabled} onClick={verifyGoogle}>
+            Riprova verifica
+          </Button>
+        )}
         <span className="text-sm text-primary" role="status">
           {busy || notice}
         </span>
@@ -370,11 +344,7 @@ export default function GoogleSettings() {
                       className="text-primary underline"
                       target="_blank"
                       rel="noreferrer"
-                      href={
-                        "https://docs.google.com/spreadsheets/d/" +
-                        pendingId +
-                        "/edit"
-                      }
+                      href={sheetUrl(pendingId)}
                     >
                       Apri il foglio di prova
                     </a>{" "}
@@ -382,7 +352,7 @@ export default function GoogleSettings() {
                   </p>
                   <Button
                     disabled={
-                      !connected || status === "Autorizzazione mancante"
+                      !connected || !accountId || accountId !== pendingAccountId
                     }
                     variant="outline"
                     onClick={retrySheetCleanup}

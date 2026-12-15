@@ -1,5 +1,8 @@
 import { authorize, revoke, scopes } from "./google-identity";
 
+export const verificationInfo =
+  "Alla connessione verifichiamo Calendar, Drive e Fogli. Per la prova creiamo, leggiamo e cestiniamo un foglio vuoto in Drive.";
+const verifying = "Verifica dei servizi Google in corso…";
 const storageKey = "open-coaching.google.client-id";
 const drive = "https://www.googleapis.com/drive/v3/";
 const sheets = "https://sheets.googleapis.com/v4/spreadsheets";
@@ -16,11 +19,13 @@ type State = {
   clientId: string;
   connected: boolean;
   account?: string;
+  accountId?: string;
   results: Partial<Record<Service, Result>>;
   busy: string;
   error: string;
   notice: string;
   pendingId?: string;
+  pendingAccountId?: string;
 };
 
 // The view can unmount while a popup or cleanup is in progress. Keep one
@@ -85,7 +90,10 @@ export function configureGoogle(value: string) {
   update({
     clientId,
     error: "",
-    pendingId: clientId === state.clientId ? state.pendingId : undefined,
+    ...(clientId !== state.clientId && {
+      pendingId: undefined,
+      pendingAccountId: undefined,
+    }),
     notice: clientId
       ? "Configurazione salvata su questo browser."
       : "Configurazione rimossa da questo browser.",
@@ -98,7 +106,14 @@ function endSession(error = "", notice = "") {
   token = "";
   expiresAt = 0;
   verifiedSheetId = undefined;
-  update({ connected: false, results: {}, account: undefined, error, notice });
+  update({
+    connected: false,
+    results: {},
+    account: undefined,
+    accountId: undefined,
+    error,
+    notice,
+  });
 }
 export function disconnectGoogle() {
   if (!state.busy)
@@ -142,13 +157,14 @@ export function connectGoogle() {
     expiryTimer = window.setTimeout(expire, duration);
     update({
       connected: true,
+      busy: verifying,
       results: {
         calendar: permission(scopes.calendar),
         drive: permission(scopes.drive),
         sheets: permission(scopes.drive),
       },
     });
-    await check("drive", verifyDrive);
+    await verifyServices();
   });
 }
 export function revokeGoogle() {
@@ -159,11 +175,19 @@ export function revokeGoogle() {
   });
 }
 
+export class GoogleError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 async function api<T>(url: string, method = "GET", data?: object): Promise<T> {
   if (!token || Date.now() >= expiresAt) {
     expire();
-    throw new Error(expired);
+    throw new GoogleError(401, expired);
   }
+  const session = token;
   let response: Response;
   try {
     response = await fetch(url, {
@@ -173,28 +197,47 @@ async function api<T>(url: string, method = "GET", data?: object): Promise<T> {
       credentials: "omit",
       signal: AbortSignal.timeout(20000),
       headers: {
-        Authorization: "Bearer " + token,
+        Authorization: "Bearer " + session,
         ...(data ? { "Content-Type": "application/json" } : {}),
       },
       body: data ? JSON.stringify(data) : undefined,
     });
   } catch {
-    throw new Error("Google non raggiungibile. Controlla la rete e riprova.");
+    throw new GoogleError(
+      0,
+      "Google non raggiungibile. Controlla la rete e riprova.",
+    );
   }
   if (response.status === 401) {
-    expire();
-    throw new Error(expired);
+    if (session === token) expire();
+    throw new GoogleError(401, expired);
   }
-  if (response.status === 403)
-    throw new Error(
+  if (response.status === 403) {
+    const reason = (await response.json().catch(() => null))?.error?.errors?.[0]
+      ?.reason;
+    if (
+      ["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"].includes(
+        reason,
+      )
+    )
+      throw new GoogleError(
+        429,
+        "Limite di richieste raggiunto. Attendi prima di riprovare.",
+      );
+    throw new GoogleError(
+      403,
       "Accesso negato. Verifica che l’API sia abilitata nel progetto e controlla i permessi.",
     );
+  }
+  if (response.status === 204) return undefined as T;
   if (response.status === 429)
-    throw new Error(
+    throw new GoogleError(
+      429,
       "Limite di richieste raggiunto. Attendi prima di riprovare.",
     );
   if (!response.ok)
-    throw new Error(
+    throw new GoogleError(
+      response.status,
       "Richiesta a Google non riuscita (HTTP " +
         response.status +
         "). Riprova.",
@@ -202,17 +245,25 @@ async function api<T>(url: string, method = "GET", data?: object): Promise<T> {
   try {
     return await response.json();
   } catch {
-    throw new Error("Risposta di Google incompleta. Riprova.");
+    throw new GoogleError(0, "Risposta di Google incompleta. Riprova.");
   }
 }
 
 async function verifyDrive() {
   const { user } = await api<{
-    user?: { emailAddress?: string; displayName?: string };
-  }>(drive + "about?fields=user(emailAddress,displayName)");
-  if (!user) throw new Error("Account non disponibile. Riconnettiti.");
+    user?: {
+      emailAddress?: string;
+      displayName?: string;
+      permissionId?: string;
+    };
+  }>(drive + "about?fields=user(emailAddress,displayName,permissionId)");
+  if (!user?.permissionId && !user?.emailAddress)
+    throw new Error("Account non disponibile. Riconnettiti.");
   if (state.connected)
-    update({ account: user.emailAddress || user.displayName });
+    update({
+      account: user.emailAddress || user.displayName,
+      accountId: user.permissionId || user.emailAddress,
+    });
 }
 async function verifyCalendar() {
   const colors = await api<{ kind: string }>(
@@ -228,23 +279,32 @@ async function trashSheet(id: string) {
     { trashed: true },
   );
   if (!file.trashed) throw new Error("Spostamento nel cestino non confermato.");
-  update({ pendingId: undefined });
+  update({ pendingId: undefined, pendingAccountId: undefined });
 }
 async function verifySheets() {
-  if (state.pendingId) return;
-  const { spreadsheetId: id } = await api<{ spreadsheetId: string }>(
-    sheets + "?fields=spreadsheetId",
-    "POST",
-    {
-      properties: {
-        title: "Open Coaching · Prova " + new Date().toISOString(),
+  const accountId = state.accountId;
+  if (!accountId || (state.pendingId && state.pendingAccountId !== accountId))
+    throw new Error(
+      "Riconnettiti con l’account che ha creato il foglio di prova.",
+    );
+  // A previous connection may have ended between creation and cleanup.
+  let id = state.pendingId;
+  if (!id) {
+    const file = await api<{ spreadsheetId: string }>(
+      sheets + "?fields=spreadsheetId",
+      "POST",
+      {
+        properties: {
+          title: "Open Coaching · Prova " + new Date().toISOString(),
+        },
       },
-    },
-  );
-  if (!id || !/^[a-zA-Z0-9_-]+$/.test(id))
-    throw new Error("ID del foglio assente. Controlla Drive.");
-  verifiedSheetId = undefined;
-  update({ pendingId: id });
+    );
+    id = file.spreadsheetId;
+    if (!id || !/^[a-zA-Z0-9_-]+$/.test(id))
+      throw new Error("ID del foglio assente. Controlla Drive.");
+    verifiedSheetId = undefined;
+    update({ pendingId: id, pendingAccountId: accountId });
+  }
   try {
     const file = await api<{ spreadsheetId: string }>(
       sheets + "/" + id + "?fields=spreadsheetId",
@@ -258,7 +318,8 @@ async function verifySheets() {
   }
 }
 async function check(service: Service, verify: () => Promise<void>) {
-  if (!state.connected || state.results[service]?.status === missing) return;
+  const status = state.results[service]?.status;
+  if (!state.connected || status === missing || status === "Verificato") return;
   try {
     await verify();
     if (state.connected) result(service, { status: "Verificato" });
@@ -267,34 +328,50 @@ async function check(service: Service, verify: () => Promise<void>) {
       result(service, { status: "Errore", detail: message(e) });
   }
 }
-export function verifyGoogle(includeSheets: boolean) {
-  if (!state.connected) return;
-  return run("Verifica in corso…", async () => {
-    await Promise.all([
-      check("calendar", verifyCalendar),
-      check("drive", verifyDrive),
-    ]);
-    if (
-      includeSheets &&
-      !state.pendingId &&
-      state.results.drive?.status === "Verificato"
-    )
-      await check("sheets", verifySheets);
-    else if (
-      includeSheets &&
-      state.connected &&
-      !state.pendingId &&
-      state.results.sheets?.status !== missing
-    )
-      result("sheets", {
-        status: "Errore",
-        detail: "Verifica prima Drive per poter cestinare il foglio.",
-      });
-  });
+async function verifyServices(recovering = false) {
+  const driveWasVerified = state.results.drive?.status === "Verificato";
+  await Promise.all([
+    check("calendar", verifyCalendar),
+    check("drive", verifyDrive),
+  ]);
+  if (!state.connected || state.results.sheets?.status === missing) return;
+  if (state.results.drive?.status !== "Verificato") {
+    result("sheets", {
+      status: "Errore",
+      detail:
+        "Prova sospesa finché Drive non è disponibile per cestinare il foglio.",
+    });
+    return;
+  }
+  if (!recovering || !driveWasVerified || state.pendingId)
+    await check("sheets", verifySheets);
 }
+
+export function verifyGoogle() {
+  if (state.connected) return run(verifying, verifyServices);
+}
+
+// Retry failed reads on network recovery. Never repeat an uncertain POST
+// automatically when Google may have created a file without returning its ID.
+window.addEventListener("online", () => {
+  const { drive, calendar } = state.results;
+  if (
+    state.connected &&
+    (drive?.status === "Errore" ||
+      calendar?.status === "Errore" ||
+      state.pendingId)
+  )
+    void run(verifying, () => verifyServices(true));
+});
+
 export function retrySheetCleanup() {
   const id = state.pendingId;
-  if (!state.connected || !id || state.results.drive?.status === missing)
+  if (
+    !state.connected ||
+    !id ||
+    !state.accountId ||
+    state.accountId !== state.pendingAccountId
+  )
     return;
   return run("Spostamento nel cestino…", async () => {
     await trashSheet(id);
@@ -304,4 +381,38 @@ export function retrySheetCleanup() {
       });
     update({ notice: "Foglio di prova spostato nel cestino." });
   });
+}
+
+export const sheetUrl = (id: string) =>
+  "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(id) + "/edit";
+export function programAccess() {
+  return state.connected &&
+    state.results.drive?.status === "Verificato" &&
+    state.results.sheets?.status === "Verificato"
+    ? state.accountId
+    : undefined;
+}
+
+export async function programApi<T>(
+  account: string,
+  service: "drive" | "sheets",
+  path: string,
+  method = "GET",
+  body?: object,
+) {
+  function guard() {
+    if (!account || programAccess() !== account || !navigator.onLine)
+      throw new GoogleError(
+        0,
+        "Verifica la connessione e l’account Google collegato.",
+      );
+  }
+  guard();
+  const response = await api<T>(
+    (service === "drive" ? drive + "files" : sheets) + path,
+    method,
+    body,
+  );
+  guard();
+  return response;
 }

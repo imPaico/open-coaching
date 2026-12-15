@@ -1,10 +1,27 @@
-import { useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  programAccess,
+  subscribeWorkspace,
+  sheetUrl,
+} from "./google-workspace";
+import { directory, type Directory } from "./google-program-drive";
 import {
   Folder as FolderIcon,
   FileSpreadsheet,
   Plus,
   ChevronRight,
   Search,
+  ArrowUpRight,
+  RefreshCw,
+  Sheet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +53,8 @@ import type { Folder, Program, Snapshot } from "./model";
 import { newProgram, copyProgram, descendants } from "./programs";
 import { request } from "./db-client";
 import { Actions, Action, ConfirmDelete } from "./program-ui";
+
+const GoogleProgramDialog = lazy(() => import("./google-program-dialog"));
 
 type Item =
   { kind: "folder"; value: Folder } | { kind: "program"; value: Program };
@@ -72,6 +91,38 @@ export function ProgramLibrary({
   const [edit, setEdit] = useState<Edit | null>(null),
     [deleting, setDeleting] = useState<Item | null>(null);
   const [refreshing, setRefreshing] = useState<Program | null>(null);
+  const [exporting, setExporting] = useState<Program | null>(null);
+  const account = useSyncExternalStore(subscribeWorkspace, programAccess);
+  const [drive, setDrive] = useState<{
+    account: string;
+    client: string;
+    dir: Directory;
+  }>();
+  const [revision, setRevision] = useState(0);
+  const client = allData.clients?.find((c) => c.id === clientId);
+  const active =
+    drive && drive.account === account && drive.client === clientId
+      ? drive.dir
+      : undefined;
+  const hasPrograms = data.programs.length > 0;
+  useEffect(() => {
+    let current = true;
+    if (!account || !hasPrograms) {
+      setDrive(undefined);
+      return;
+    }
+    directory(account, clientId)
+      .then((dir) => {
+        if (current) setDrive({ account, client: clientId, dir });
+      })
+      .catch(() => {
+        // The dialog repeats discovery and offers recovery before any write.
+        if (current) setDrive(undefined);
+      });
+    return () => {
+      current = false;
+    };
+  }, [account, clientId, hasPrograms, revision]);
   const [notice, setNotice] = useState("");
   const refreshCancel = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState(""),
@@ -308,6 +359,7 @@ export function ProgramLibrary({
               <TableHead>Nome</TableHead>
               <TableHead>Tipo</TableHead>
               <TableHead>Ultima modifica</TableHead>
+              <TableHead>Google Fogli</TableHead>
               <TableHead>
                 <span className="sr-only">Azioni</span>
               </TableHead>
@@ -357,6 +409,49 @@ export function ProgramLibrary({
                     dateStyle: "medium",
                     timeStyle: "short",
                   }).format(new Date(item.value.updated_at))}
+                </TableCell>
+                <TableCell>
+                  {item.kind === "program" && client && (
+                    <div className="library-google">
+                      {active?.programs.get(item.value.id) && (
+                        <Button asChild size="sm" variant="secondary">
+                          <a
+                            href={sheetUrl(
+                              active.programs.get(item.value.id)!.id,
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Apri <ArrowUpRight aria-hidden="true" />
+                          </a>
+                        </Button>
+                      )}
+                      <Button
+                        variant={
+                          active?.programs.has(item.value.id)
+                            ? "outline"
+                            : "secondary"
+                        }
+                        size="sm"
+                        disabled={busy}
+                        data-google-action=""
+                        onClick={() => setExporting(item.value)}
+                      >
+                        {active?.programs.has(item.value.id) ? (
+                          <>
+                            <RefreshCw aria-hidden="true" />
+                            Aggiorna
+                          </>
+                        ) : (
+                          <>
+                            <Sheet aria-hidden="true" />
+                            Genera foglio
+                            <Plus className="ml-auto" aria-hidden="true" />
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell>
                   <Actions
@@ -462,6 +557,26 @@ export function ProgramLibrary({
             </Button>
           )}
         </ClientEmptyState>
+      )}
+      {exporting && client && (
+        <Suspense fallback={<p role="status">Apertura anteprime…</p>}>
+          <GoogleProgramDialog
+            client={client}
+            program={exporting}
+            existing={active?.programs.get(exporting.id)?.id}
+            onClose={() => {
+              setExporting(null);
+              setRevision((n) => n + 1);
+            }}
+            onRestoreFocus={() => {
+              document
+                .querySelector<HTMLButtonElement>(
+                  `[data-program-id="${CSS.escape(exporting.id)}"] [data-google-action]`,
+                )
+                ?.focus({ preventScroll: true });
+            }}
+          />
+        </Suspense>
       )}
       {refreshing && (
         <Dialog
