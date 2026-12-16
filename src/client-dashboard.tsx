@@ -1,3 +1,4 @@
+import { RmComparison, weight, kind } from "./rm-comparison";
 import { memo, useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -27,17 +28,8 @@ import { request } from "./db-client";
 import { TrendChart, measurementDate, chartDate } from "./trend-chart";
 import { currentRomeDate } from "./program-calendar";
 import { periodStart, type MeasurementPeriod } from "./measurement-period";
-const kgFormat = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 3 });
-const weight = (kg: number | null) =>
-  kg === null ? "Non registrato" : `${kgFormat.format(kg)} kg`;
 export { measurementDate };
 const today = currentRomeDate;
-const kind = (row: RmRow) =>
-  row.kg === null
-    ? "Non registrato"
-    : row.kind === "measured"
-      ? "Rilevato"
-      : "Stimato";
 type TableDraft = {
   exerciseId: string;
   values: string[];
@@ -972,50 +964,7 @@ export function ClientDashboard({
                 ? `${preview.reference.reps}RM · ${weight(preview.reference.kg)} · ${measurementDate(preview.reference.date)}`
                 : "Nessuno: le stime non saranno disponibili."}
             </p>
-            <div className="rm-confirm-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>RM</th>
-                    <th>Prima</th>
-                    <th>Dopo</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.before.map((row, i) => {
-                    const after = preview.after[i],
-                      changed = row.kg !== after.kg || row.kind !== after.kind;
-                    return (
-                      <tr
-                        key={row.reps}
-                        className={changed ? "rm-changed" : ""}
-                      >
-                        <th scope="row">{row.reps}RM</th>
-                        <td>
-                          {row.kg === null ? "-" : weight(row.kg)}
-                          {row.kg !== null && <small>{kind(row)}</small>}
-                        </td>
-                        <td>
-                          {after.kg === null ? "-" : weight(after.kg)}
-                          {after.kg !== null && (
-                            <small>
-                              {kind(after)}
-                              {row.kg !== null &&
-                              after.kg !== null &&
-                              after.kg !== row.kg
-                                ? after.kg > row.kg
-                                  ? " · Aumento"
-                                  : " · Diminuzione"
-                                : ""}
-                            </small>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <RmComparison preview={preview} />
             {error && <p role="alert">{error}</p>}
             <DialogFooter>
               <Button

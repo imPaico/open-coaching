@@ -1,5 +1,5 @@
 import type { Program, ProgramRow, ProgramSession } from "./model.ts";
-import { isClientLift } from "./client-lifts.ts";
+import { clientLifts, isClientLift } from "./client-lifts.ts";
 
 export type MaxRecord = {
   exercise_id: string;
@@ -40,6 +40,7 @@ export type CalculationSnapshot = {
   captured_at: string;
 };
 export type RowCalculation = {
+  maximum_id?: string;
   exercise_id?: string | null;
   reference_row_id?: string | null;
   reference_maximum_id?: string;
@@ -63,6 +64,7 @@ export type Calculation = {
   high?: number;
   outside?: boolean;
   base?: number;
+  requiresMaximum?: boolean;
   maximumId?: string;
   relative?: { percent: number; sourceId?: string | null; maximumId?: string };
 };
@@ -405,17 +407,33 @@ export function matchIntensity(
 export const exerciseReference = (row: ProgramRow) =>
   row.calculation?.exercise_id ?? row.exercise_id;
 
+const classificationLifts = new Map<string, string>([
+  ["classification:squat", clientLifts[0].id],
+  ["classification:panca", clientLifts[1].id],
+  ["classification:stacco", clientLifts[2].id],
+]);
+
+export function resolveMaximumId(
+  row: ProgramRow,
+  snapshot?: CalculationSnapshot,
+) {
+  const selected =
+    row.calculation?.maximum_id ??
+    classificationLifts.get(row.classification_id ?? "");
+  if (selected) return selected;
+  const id = exerciseReference(row);
+  if (!id) return;
+  if (snapshot?.maxima.some((m) => m.exercise_id === id)) return id;
+  const refs = snapshot?.config.maximumReferences;
+  return refs && Object.hasOwn(refs, id) ? refs[id] : id;
+}
+
 export function resolveMaximum(
   row: ProgramRow,
   snapshot?: CalculationSnapshot,
 ) {
-  const id = exerciseReference(row);
-  if (!id || !snapshot) return;
-  const specific = snapshot.maxima.find((m) => m.exercise_id === id);
-  if (specific) return specific;
-  const references = snapshot.config.maximumReferences;
-  if (references && Object.hasOwn(references, id))
-    return snapshot.maxima.find((m) => m.exercise_id === references[id]);
+  const id = resolveMaximumId(row, snapshot);
+  return snapshot?.maxima.find((m) => m.exercise_id === id);
 }
 const format = (n: number) =>
   n.toLocaleString("it-IT", { maximumFractionDigits: 2 });
@@ -486,6 +504,12 @@ function calculateIndependentRow(
     if (!matched) return { text: row.intensity.trim() ? "Testo libero" : "" };
     result.match = matched;
     result.rule = matched.rule.name;
+    result.requiresMaximum = [
+      matched.rule.load,
+      matched.rule.cap,
+      matched.rule.low,
+      matched.rule.high,
+    ].some((formula) => /\bmax1rm\b/.test(formula));
     const max = resolveMaximum(row, snapshot);
     const variables: Record<string, number | undefined> = {
       ...matched.captures,
@@ -790,6 +814,13 @@ export function validateProgramCalculation(p: Program, legacy = false) {
       for (const r of s.rows) {
         const c = r.calculation;
         if (!c) continue;
+        if (
+          c.maximum_id !== undefined &&
+          (typeof c.maximum_id !== "string" ||
+            !c.maximum_id.trim() ||
+            c.maximum_id.length > 100)
+        )
+          throw new IntensityReferenceError("Massimale della riga non valido");
         if (
           c.reference_maximum_id !== undefined &&
           (typeof c.reference_maximum_id !== "string" ||

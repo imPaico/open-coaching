@@ -530,3 +530,71 @@ test("RM, body measurements and subscription terms survive client changes and ba
   assert.deepEqual(restored.clientSubscriptions, [period]);
   assert.deepEqual(restored.subscriptionPlans, changed.subscriptionPlans);
 });
+
+test("massimale dalla griglia: isolamento, conferma obsoleta, rollback SQL e riuso dal profilo", async (t) => {
+  const { request, current } = startWorker(t);
+  await request("init");
+  const clientId = "athlete";
+  await request("saveClient", {
+    id: clientId,
+    name: "Atleta",
+    archived: false,
+    email: "",
+    maxima: [],
+  });
+  const create = async (name) => {
+    const p = newProgram(name, null, clientId);
+    const session = newSession();
+    session.day_index = 0;
+    session.rows[0].intensity = "80%";
+    p.weeks[0].sessions = [session];
+    return request("saveProgram", p);
+  };
+  const a = await create("Primo"),
+    b = await create("Secondo");
+  const input = (p) => ({
+    clientId,
+    programId: p.id,
+    rowId: p.weeks[0].sessions[0].rows[0].id,
+    exerciseId: "fedb:Pullups",
+  });
+  const add = {
+    ...input(a),
+    measurement: { kg: 40, step: 1, date: "2026-03-10" },
+  };
+  const prepare = (i) => request("prepareProgramMaximum", i);
+  const confirm = ({ token }) => request("confirmProgramMaximum", { token });
+  await assert.rejects(prepare({ ...add, clientId: "wrong" }));
+  await assert.rejects(prepare({ ...add, rowId: input(b).rowId }));
+  await assert.rejects(
+    prepare({ ...add, measurement: { ...add.measurement, kg: -1 } }),
+  );
+  const stale = await prepare(add);
+  await request("saveProgram", { ...a, name: "Modificato" });
+  await assert.rejects(confirm(stale), /cambiati/);
+  const initial = await request("snapshot");
+  const preview = await prepare(add);
+  assert.deepEqual(await request("snapshot"), initial);
+  current().exec(
+    "CREATE TRIGGER reject_maximum BEFORE UPDATE ON programs BEGIN SELECT RAISE(ABORT,'rollback'); END",
+  );
+  await assert.rejects(confirm(preview));
+  current().exec("DROP TRIGGER reject_maximum");
+  assert.deepEqual(await request("snapshot"), initial);
+  const { program, client } = await confirm(await prepare(add));
+  assert.equal(client.maxima.length, 1);
+  assert.equal(program.calculation.maxima[0].kg, 40);
+  assert.deepEqual(program.calculation.config, a.calculation.config);
+  assert.equal(program.calculation.captured_at, a.calculation.captured_at);
+  assert.deepEqual(
+    (await request("getProgram", { id: b.id, clientId })).calculation,
+    b.calculation,
+  );
+  await assert.rejects(prepare({ ...add, ...input(b) }), /già registrato/);
+  const reused = await confirm(await prepare(input(b)));
+  assert.deepEqual(reused.client, client);
+  assert.deepEqual(reused.program.calculation.maxima, client.maxima);
+  const invalid = structuredClone(program);
+  invalid.weeks[0].sessions[0].rows[0].calculation.maximum_id = "unknown";
+  await assert.rejects(request("saveProgram", invalid));
+});

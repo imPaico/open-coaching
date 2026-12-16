@@ -53,7 +53,7 @@ test("varianti: 1RM specifico, riferimento configurato e programmi storici", () 
   const variant = {
     ...source,
     exercise_id: press,
-    classification_id: "classification:panca",
+    classification_id: null,
   };
   const calc = (exercise_id: string, intensity: string) =>
     calculateRow({ ...variant, exercise_id, intensity }, session, data);
@@ -311,4 +311,83 @@ test("paste and fill do not leave a maximum linked to the replaced exercise", as
     "right",
   );
   assert.equal(right[0].calculation?.exercise_id, "squat");
+});
+
+test("la categoria Stacco prevale sul 1RM del sumo e la scelta manuale prevale sulla categoria", () => {
+  const [, bench, deadlift] = clientLifts;
+  const sumo = "fedb:Sumo_Deadlift";
+  const variant = {
+    ...source,
+    exercise_id: sumo,
+    classification_id: "classification:stacco",
+  };
+  const data = {
+    ...snapshot,
+    maxima: [
+      { ...snapshot.maxima[0], exercise_id: deadlift.id, kg: 200 },
+      { ...snapshot.maxima[0], exercise_id: sumo, kg: 120 },
+      { ...snapshot.maxima[0], exercise_id: bench.id, kg: 100 },
+    ],
+  };
+  assert.equal(calculateRow(variant, session, data).text, "157,5–167,5 kg");
+  assert.equal(
+    calculateRow({ ...variant, intensity: "80%" }, session, data).kg,
+    160,
+  );
+  assert.equal(
+    calculateRow({ ...variant, exercise_id: null }, session, data).kg,
+    162.5,
+  );
+  assert.equal(
+    calculateRow(
+      { ...variant, calculation: { maximum_id: bench.id } },
+      session,
+      data,
+    ).kg,
+    80,
+  );
+  const missing = calculateRow(variant, session, {
+    ...data,
+    maxima: data.maxima.slice(1),
+  });
+  assert.equal(missing.error, "Dato mancante: max1rm");
+  assert.equal(missing.requiresMaximum, true);
+});
+
+test("classificazioni standard, regola personalizzata e copia del riferimento", () => {
+  const custom = {
+    ...config.rules[0],
+    pattern: "meta",
+    load: "max1rm / 2",
+    cap: "",
+    low: "",
+    high: "",
+  };
+  const data = {
+    ...snapshot,
+    config: { ...config, rules: [custom, ...config.rules] },
+    maxima: clientLifts.map((l, i) => ({
+      ...snapshot.maxima[0],
+      exercise_id: l.id,
+      kg: 100 + 50 * i,
+    })),
+  };
+  for (const [i, lift] of clientLifts.entries()) {
+    const r = {
+      ...row,
+      classification_id: "classification:" + lift.name.toLowerCase(),
+      intensity: "meta",
+    };
+    assert.equal(calculateRow(r, session, data).kg, 50 + 25 * i);
+    assert.equal(
+      calculateRow({ ...r, intensity: "100kg" }, session, data).requiresMaximum,
+      false,
+    );
+    const manual = { ...r, calculation: { maximum_id: clientLifts[0].id } };
+    assert.equal(
+      copySession({ ...session, rows: [manual] }).rows[0].calculation
+        ?.maximum_id,
+      clientLifts[0].id,
+    );
+  }
 });

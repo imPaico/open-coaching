@@ -118,6 +118,9 @@ test("massimale di riferimento delle varianti, aggiornamento selettivo e backup"
   await button("Aggiorna programma").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await button("Varianti").click();
+  await expect(result).toHaveText("80–82,5 kg");
+  await cell(page, "Classificazione").click();
+  await pick("Nessuna classificazione");
   await expect(result).toHaveText("1RM mancante");
   await button("Torna alla cartella").click();
   const restored = await page.evaluate(async () => {
@@ -861,4 +864,100 @@ test("migrazione v4 con rollback, clienti e regole nel backup v13", async ({
   await page.getByRole("button", { name: "Conferma", exact: true }).click();
   await page.getByRole("button", { name: "Clienti", exact: true }).click();
   await expect(page.getByText("Backup cliente", { exact: true })).toBeVisible();
+});
+
+test("associa un 1RM mancante, registra Pullups e Stacco e conserva il profilo dopo annulla", async ({
+  page,
+}, info) => {
+  await bridge(page);
+  await start(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Crea programma").click();
+  await page.getByLabel("Nome", { exact: true }).fill("Riferimenti");
+  await button("Salva").click();
+  await startProgramDay(page);
+  await cell(page, "Esercizio").fill("Sumo Deadlift");
+  await page
+    .getByRole("option", { name: "Sumo Deadlift", exact: true })
+    .click();
+  await cell(page, "Sets").fill("3");
+  await cell(page, "Reps").fill("5");
+  await cell(page, "Intensità").fill("80%");
+  const result = page.locator(".intensity-result").first();
+  await expect(result).toHaveText("1RM mancante");
+  const link = button("Associa massimale, riga 1");
+  const dialog = page.getByRole("dialog");
+  await link.click();
+  await expect(dialog).toHaveCount(1);
+  await button("Registra nuovo massimale").click();
+  await expect(dialog.getByLabel("Esercizio", { exact: true })).toHaveText(
+    "Sumo Deadlift",
+  );
+  await dialog.getByLabel("Esercizio", { exact: true }).click();
+  await page.getByPlaceholder("Cerca esercizio…").fill("pull ups");
+  await page.getByRole("option", { name: "Pullups", exact: true }).click();
+  await dialog.getByLabel("Massimale 1RM (kg)").fill("40");
+  await button("Salva e associa").click();
+  await expect(result).toHaveText("32,5 kg");
+  await expect(link).toHaveAttribute("title", /Pullups · 40 kg · Manuale/);
+  await button("Annulla modifica").click();
+  await expect(result).toHaveText("1RM mancante");
+  const afterUndo = await request(page, "snapshot");
+  expect(afterUndo.clients[0].maxima[0].kg).toBe(40);
+  await button("Ripristina modifica").click();
+  await expect(result).toHaveText("32,5 kg");
+  await link.click();
+  await button("Registra nuovo massimale").click();
+  await dialog.getByLabel("Esercizio", { exact: true }).click();
+  await page.getByPlaceholder("Cerca esercizio…").fill("Stacco");
+  await page.getByRole("option", { name: "Stacco", exact: true }).click();
+  await dialog.getByLabel("Massimale 1RM (kg)").fill("200");
+  await button("Salva e associa").click();
+  await expect(dialog.getByText("Prima", { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(1);
+  await dialog.screenshot({ path: info.outputPath("prima-dopo.png") });
+  await button("Annulla").click();
+  await expect(dialog.getByLabel("Massimale 1RM (kg)")).toHaveValue("200");
+  await button("Salva e associa").click();
+  await button("Conferma e associa").click();
+  await expect(result).toHaveText("160 kg");
+  await expect(page.locator(".program-reference-maxima")).toContainText(
+    "200 kg",
+  );
+  await link.click();
+  await dialog.screenshot({ path: info.outputPath("associazione.png") });
+  expect(
+    (await new AxeBuilder({ page }).include(".maximum-dialog").analyze())
+      .violations,
+  ).toEqual([]);
+  await button("Ripristina automatico").click();
+  await button("Applica").click();
+  await expect(link).toHaveAttribute("title", /Stacco · 200 kg · Automatico/);
+  await link.click();
+  await dialog.getByLabel("Altro esercizio", { exact: true }).click();
+  await page.getByRole("option", { name: /Pullups/ }).click();
+  await expect(dialog.locator(".maximum-preview")).toContainText("32,5 kg");
+  await button("Applica").click();
+  await expect(result).toHaveText("32,5 kg");
+  await button("Torna alla cartella").click();
+  await page.reload();
+  await openClient(page);
+  await button("Riferimenti").click();
+  await expect(result).toHaveText("32,5 kg");
+  await link.click();
+  await dialog.getByRole("button", { name: /^Stacco/ }).click();
+  await expect(dialog.locator(".maximum-preview")).toContainText("160 kg");
+  await button("Annulla").click();
+  await expect(result).toHaveText("32,5 kg");
+  const backup = await request(
+    page,
+    "inspectBackup",
+    await request(page, "export"),
+  );
+  const restored = await request(page, "restore", backup.token);
+  expect(restored.clients[0].history).toHaveLength(1);
+  expect(
+    restored.programs[0].weeks[0].sessions[0].rows[0].calculation.maximum_id,
+  ).toBe("fedb:Pullups");
 });

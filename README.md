@@ -33,9 +33,11 @@ Il catalogo **Esercizi** parte da 876 voci e permette di aggiungerne altre. In *
 
 ### Massimali delle varianti
 
-In **Esercizi**, quando aggiungi o modifichi una variante, scegli il **Massimale di riferimento**. Per RPE e percentuali il programma usa prima il 1RM specifico dell’esercizio. Se manca, usa quello dell’alzata scelta. Con **Solo massimale specifico** disattivi questa associazione. La classificazione e il passo di carico della variante restano indipendenti.
+Le classificazioni **Squat**, **Panca** e **Stacco** usano il 1RM corrispondente mostrato nell’intestazione del programma. Per esempio, con Stacco a 200 kg, Sumo Deadlift all’80% suggerisce 160 kg. Per le altre classificazioni vale prima il 1RM dell’esercizio, poi l’eventuale riferimento configurato in **Esercizi**. Il passo di arrotondamento rimane quello dell’esercizio prescritto.
 
-Le due associazioni iniziali sono **Bench Press - Powerlifting → Panca** e **Sumo Deadlift → Stacco**. Per applicarle a un programma esistente scegli **Programmi → ⋯ → Aggiorna dati di calcolo** e conferma. L’operazione aggiorna anche i massimali e le regole del programma selezionato. Per ottenere un foglio aggiornato scarica un nuovo file.
+Accanto al carico o all’avviso **1RM mancante**, scegli **Associa massimale** per usare un altro 1RM su quella riga. Puoi scegliere una delle tre alzate, cercare un altro esercizio o ripristinare il riferimento automatico. Cambiare esercizio o classificazione ripristina la scelta automatica.
+
+**Registra nuovo massimale** salva il 1RM nel profilo e lo aggiunge al programma aperto. Se il valore è già nel profilo puoi usarlo senza inserirlo di nuovo. Controlla le stime Prima/Dopo per le alzate principali. Annulla nella griglia modifica l’associazione e conserva il 1RM registrato. Gli altri programmi mantengono i propri dati. Per aggiornare anche regole e massimali di un programma usa **Programmi → ⋯ → Aggiorna dati di calcolo**. Per aggiornare i file genera un nuovo XLSX o aggiorna esplicitamente Google Fogli.
 
 ## Collegare Google Workspace (facoltativo)
 

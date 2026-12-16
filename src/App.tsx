@@ -283,6 +283,17 @@ export default function App() {
                   setClientTab("programs");
                   setError("");
                 }}
+                onClientSaved={(client) =>
+                  setData(
+                    (current) =>
+                      current && {
+                        ...current,
+                        clients: current.clients?.map((c) =>
+                          c.id === client.id ? client : c,
+                        ),
+                      },
+                  )
+                }
                 onSaved={(saved) =>
                   setData(
                     (current) =>
