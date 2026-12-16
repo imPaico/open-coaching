@@ -165,8 +165,10 @@ export function ExerciseEditor({
                   </SelectContent>
                 </Select>
                 <FieldDescription id="exercise-maximum-help">
-                  Il 1RM specifico ha sempre la precedenza. Per i programmi
-                  esistenti usa “Aggiorna dati di calcolo”.
+                  Squat, Panca e Stacco usano il massimale della
+                  classificazione. Per le altre classificazioni vale prima il
+                  1RM specifico, poi questa scelta. Puoi cambiare il riferimento
+                  sulla singola riga.
                 </FieldDescription>
               </Field>
               <ExerciseTagEditor

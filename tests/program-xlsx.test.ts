@@ -1,3 +1,4 @@
+import { googleLayout } from "../src/google-program-layout.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
@@ -337,4 +338,38 @@ test("una riga con il solo tag resta esportabile", async () => {
   assert.equal(exportRows(p).length, 1);
   const sheet = (await read(p, { "tag-only": 2 })).worksheets[0];
   assert.match(sheet.getCell("A4").text, /2 · Secondario/);
+});
+
+test("Excel e Google Fogli usano lo stesso riferimento per categoria e manuale", async () => {
+  const p = workbookFixture();
+  const r = p.weeks[0].sessions[0].rows[0];
+  Object.assign(r, {
+    classification_id: "classification:stacco",
+    exercise_id: "fedb:Sumo_Deadlift",
+    exercise_name: "Sumo Deadlift",
+    intensity: "80%",
+  });
+  const calc = p.calculation!;
+  calc.maxima = [
+    { ...calc.maxima[0], exercise_id: clientLifts[2].id, kg: 200 },
+    { ...calc.maxima[0], exercise_id: "fedb:Pullups", kg: 40 },
+  ];
+  for (const [id, kg] of [
+    [undefined, 200],
+    ["fedb:Pullups", 40],
+  ] as const) {
+    r.calculation = { maximum_id: id };
+    const book = await read(p);
+    assert.equal(book.getWorksheet("_Calcoli")!.getCell("D1").value, kg);
+    const expected = id ? 32.5 : 160;
+    assert.equal(book.worksheets[0].getCell("D4").result, expected);
+    const sheet = googleLayout(p, "Cliente", "C", {}, calculateProgram(p));
+    assert.ok(
+      sheet.weeks[0].lines.some((line) =>
+        line.cells.some(
+          (cell) => cell.value === expected.toLocaleString("it-IT") + " kg",
+        ),
+      ),
+    );
+  }
 });

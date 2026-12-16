@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { calculateAsync } from "./intensity-client";
 import { clientLifts } from "./client-lifts";
 import {
-  exerciseReference,
+  resolveMaximumId,
   programFingerprint,
   type Calculation,
 } from "./intensity";
@@ -46,12 +46,14 @@ export function IntensityResult({
   row,
   result,
   hasClient,
+  maximumName,
 }: {
+  maximumName?: string;
   row: ProgramRow;
   result?: Calculation;
   hasClient: boolean;
 }) {
-  const reference = exerciseReference(row);
+  const reference = resolveMaximumId(row);
   const formatKg = (kg: number) =>
     kg.toLocaleString("it-IT", { maximumFractionDigits: 2 });
   const weight = result?.error
@@ -79,6 +81,7 @@ export function IntensityResult({
   const maximumId = result?.maximumId ?? result?.relative?.maximumId;
   const source =
     clientLifts.find((lift) => lift.id === maximumId)?.name ??
+    maximumName ??
     (maximumId === row.exercise_id && row.exercise_name
       ? row.exercise_name
       : "specifico");

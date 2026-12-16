@@ -141,6 +141,14 @@ export type Requests = {
     input: { clientId: string; id: string };
     output: Snapshot;
   };
+  prepareProgramMaximum: {
+    input: import("./program-maximum").MaximumRequest;
+    output: import("./program-maximum").MaximumPreview;
+  };
+  confirmProgramMaximum: {
+    input: { token: string };
+    output: { program: Program; client: Client };
+  };
   prepareClientRm: {
     input: import("./client-rm").RmChange;
     output: import("./client-rm").RmPreview;

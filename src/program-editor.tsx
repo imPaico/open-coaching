@@ -1,3 +1,6 @@
+import { MaximumDialog } from "./maximum-dialog";
+import type { Client } from "./intensity";
+import { withMaximum } from "./program-maximum";
 import { weekdays, dayLabel } from "./program-calendar";
 import { useCalculations } from "./calculator-ui";
 import { request } from "./db-client";
@@ -123,6 +126,7 @@ export function ProgramEditor({
   exercises,
   classifications,
   onSaved,
+  onClientSaved,
   onBack,
   onSwitch,
   navigationBusy,
@@ -137,6 +141,7 @@ export function ProgramEditor({
   exercises: Exercise[];
   classifications: Classification[];
   onSaved: (program: Program) => void;
+  onClientSaved: (client: Client) => void;
   onBack: () => void;
   onSwitch: (program: Program) => void;
   navigationBusy: boolean;
@@ -146,6 +151,7 @@ export function ProgramEditor({
 }) {
   const {
     draft,
+    acceptMaximum,
     change: saveChange,
     flush,
     status,
@@ -250,6 +256,16 @@ export function ProgramEditor({
     target: RowDropTarget | null;
   } | null>(null);
   const [moveVersion, setMoveVersion] = useState(0);
+  const [maximumTarget, setMaximumTarget] = useState<{
+    rowId: string;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const targetRow =
+    maximumTarget &&
+    week.sessions
+      .flatMap((s) => s.rows)
+      .find((r) => r.id === maximumTarget.rowId);
+  const client = data.clients?.find((c) => c.id === draft.client_id);
   const [movingRow, setMovingRow] = useState<RowLocation | null>(null);
   const [destinationId, setDestinationId] = useState("");
   const [referenceSessionId, setReferenceSessionId] = useState<string | null>(
@@ -1044,6 +1060,57 @@ export function ProgramEditor({
           </DropdownMenu.Root>
         </div>
       </header>
+      {maximumTarget && targetRow && client && (
+        <MaximumDialog
+          program={draft}
+          row={targetRow}
+          exercises={exercises}
+          client={client}
+          flush={flush}
+          onClose={() => {
+            setMaximumTarget(null);
+            requestAnimationFrame(() => {
+              if (maximumTarget.trigger.isConnected)
+                maximumTarget.trigger.focus();
+              else
+                editor.current
+                  ?.querySelector<HTMLElement>(
+                    `[data-history-field="row:${CSS.escape(targetRow.id)}:intensity"]`,
+                  )
+                  ?.focus();
+            });
+          }}
+          onApply={(id) =>
+            saveChange(
+              (p) => ({
+                ...p,
+                weeks: p.weeks.map((w) =>
+                  w.id !== week.id
+                    ? w
+                    : {
+                        ...w,
+                        sessions: w.sessions.map((s) => ({
+                          ...s,
+                          rows: s.rows.map((r) =>
+                            r.id === targetRow.id ? withMaximum(r, id) : r,
+                          ),
+                        })),
+                      },
+                ),
+              }),
+              { weekId: week.id, field: "row:" + targetRow.id + ":intensity" },
+            )
+          }
+          onCommit={(saved, updated) => {
+            acceptMaximum(saved, {
+              weekId: week.id,
+              field: "row:" + targetRow.id + ":intensity",
+            });
+            onSaved(saved);
+            onClientSaved(updated);
+          }}
+        />
+      )}
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>
@@ -1374,6 +1441,11 @@ export function ProgramEditor({
                   </header>
                   <SessionGrid
                     session={session}
+                    onMaximum={(rowId, trigger) => {
+                      endGroup();
+                      typing.current = null;
+                      setMaximumTarget({ rowId, trigger });
+                    }}
                     calculationSnapshot={draft.calculation}
                     referenceMaximumId={
                       referenceSessionId === session.id

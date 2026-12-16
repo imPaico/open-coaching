@@ -1,3 +1,4 @@
+import { prepareProgramMaximum } from "./program-maximum";
 import subscriptionSchema from "./migrations/013.sql?raw";
 import {
   validateSubscriptions,
@@ -119,6 +120,16 @@ const supportedVersion = (version: number) =>
   Number.isInteger(version) && version >= 1 && version <= schemas.length;
 let db: Database;
 let intensityConversion: IntensityConversionReport | undefined;
+let pendingMaximum:
+  | { token: string; before: string; program: Program; client: Client }
+  | undefined;
+function maximumState(data: Snapshot, programId: string, clientId: string) {
+  return JSON.stringify([
+    data.programs.find((p) => p.id === programId),
+    data.clients?.find((c) => c.id === clientId),
+    data.calculator,
+  ]);
+}
 let pendingRm:
   | {
       token: string;
@@ -589,6 +600,11 @@ function validateLibrary(
           )
             throw invalid();
           if (row.role_tag && !tagIds.has(row.role_tag.id)) throw invalid();
+          if (
+            row.calculation?.maximum_id &&
+            !exerciseIds.has(row.calculation.maximum_id)
+          )
+            throw invalid();
           if (
             row.calculation?.exercise_id &&
             !exerciseIds.has(row.calculation.exercise_id)
@@ -1681,6 +1697,55 @@ async function handle(r: Request) {
       );
       return snapshot();
     }
+    case "prepareProgramMaximum": {
+      pendingMaximum = undefined;
+      const data = snapshot();
+      try {
+        const { program, client, changes } = prepareProgramMaximum(
+          data,
+          r.input,
+        );
+        const token = crypto.randomUUID();
+        pendingMaximum = {
+          token,
+          program,
+          client,
+          before: maximumState(data, program.id, client.id),
+        };
+        return { token, changes };
+      } catch (error) {
+        throw new UserError("VAL_INPUT", (error as Error).message);
+      }
+    }
+    case "confirmProgramMaximum": {
+      const prepared = pendingMaximum;
+      const data = snapshot();
+      if (
+        !prepared ||
+        r.input.token !== prepared.token ||
+        maximumState(data, prepared.program.id, prepared.client.id) !==
+          prepared.before
+      )
+        throw new UserError(
+          "VAL_INPUT",
+          "I dati sono cambiati. Riprova a salvare.",
+        );
+      const { client, program } = prepared;
+      validateLibrary({
+        ...data,
+        clients: data.clients!.map((c) => (c.id === client.id ? client : c)),
+        programs: data.programs.map((p) => (p.id === program.id ? program : p)),
+      });
+      transaction(() => {
+        exec("UPDATE clients SET data=? WHERE id=?", [
+          JSON.stringify(client),
+          client.id,
+        ]);
+        insertProgram(program);
+      });
+      pendingMaximum = undefined;
+      return { program, client };
+    }
     case "prepareClientRm": {
       pendingRm = undefined;
       const data = snapshot();
@@ -1949,6 +2014,7 @@ async function handle(r: Request) {
         return snapshot();
       });
       intensityConversion = c.intensityConversion;
+      pendingMaximum = undefined;
       candidate = undefined;
       return { ...result, intensityConversion };
     }

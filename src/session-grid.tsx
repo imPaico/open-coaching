@@ -4,6 +4,7 @@ import { clientLifts } from "./client-history";
 import { IntensityResult } from "./calculator-ui";
 import { IntensityHelp } from "./intensity-help";
 import {
+  resolveMaximumId,
   canReference,
   relativePercent,
   relativeLoad,
@@ -466,6 +467,7 @@ export function SessionGrid({
   canTransfer,
   onTransfer,
   calculationSnapshot,
+  onMaximum,
   onReferencePicking,
   referenceMaximumId,
   onReferenceMaximumChange,
@@ -474,6 +476,7 @@ export function SessionGrid({
   calculationSnapshot?: CalculationSnapshot;
   referenceMaximumId: string | null;
   onReferenceMaximumChange: (id: string | null) => void;
+  onMaximum: (id: string, trigger: HTMLButtonElement) => void;
   onReferencePicking: (active: boolean) => void;
   dateLabel?: string;
   calculations?: Record<string, Calculation>;
@@ -520,6 +523,19 @@ export function SessionGrid({
       : [];
   const formatKg = (kg: number) =>
     `${kg.toLocaleString("it-IT", { maximumFractionDigits: 2 })} kg`;
+  const maximumLabel = (row: ProgramRow, result: Calculation) => {
+    const id = result.maximumId ?? resolveMaximumId(row, calculationSnapshot);
+    const name =
+      clientLifts.find((l) => l.id === id)?.name ??
+      exercises.find((e) => e.id === id)?.name;
+    return [
+      name,
+      result.base === undefined ? "1RM mancante" : formatKg(result.base),
+      row.calculation?.maximum_id ? "Manuale" : "Automatico",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
   const referenceLabel = (row: ProgramRow) => {
     if (row.calculation?.reference_maximum_id)
       return `Da massimale ${clientLifts.find((lift) => lift.id === row.calculation?.reference_maximum_id)?.name ?? "di riferimento"}`;
@@ -733,6 +749,13 @@ export function SessionGrid({
           if (!selected(r, c)) return;
           if (column === "sets" || column === "reps") next[column] = null;
           else next[column] = "";
+          if (
+            (column === "classification_name" || column === "exercise_name") &&
+            next.calculation
+          ) {
+            next.calculation = { ...next.calculation };
+            delete next.calculation.maximum_id;
+          }
           if (column === "classification_name") {
             next.classification_id = null;
             next.classification_group = null;
@@ -1501,6 +1524,7 @@ export function SessionGrid({
                                           ? {
                                               calculation: {
                                                 ...item.calculation,
+                                                maximum_id: undefined,
                                                 exercise_id: null,
                                               },
                                             }
@@ -1562,6 +1586,13 @@ export function SessionGrid({
                                 <IntensityResult
                                   row={row}
                                   result={calculation}
+                                  maximumName={
+                                    calculation?.maximumId
+                                      ? exercises.find(
+                                          (e) => e.id === calculation.maximumId,
+                                        )?.name
+                                      : undefined
+                                  }
                                   hasClient={hasClient}
                                 />
                               ) : null}
@@ -1579,6 +1610,24 @@ export function SessionGrid({
                                     <Link2 size={16} aria-hidden="true" />
                                   </button>
                                 )}
+                              {!picking && calculation?.requiresMaximum && (
+                                <button
+                                  type="button"
+                                  className="intensity-reference-trigger"
+                                  data-manual={!!row.calculation?.maximum_id}
+                                  aria-label={`Associa massimale, riga ${ri + 1}`}
+                                  title={maximumLabel(row, calculation)}
+                                  aria-description={maximumLabel(
+                                    row,
+                                    calculation,
+                                  )}
+                                  onClick={(event) =>
+                                    onMaximum(row.id, event.currentTarget)
+                                  }
+                                >
+                                  <Link2 size={16} aria-hidden="true" />
+                                </button>
+                              )}
                               <IntensityHelp
                                 row={ri + 1}
                                 formatUnrecognized={formatUnrecognized}

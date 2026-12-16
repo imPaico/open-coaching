@@ -60,7 +60,14 @@ export function useProgramSave(
   }, []);
   const travel = (direction: "undo" | "redo") => {
     const result = stepHistory(history.current, direction);
-    if (result) apply(result.program);
+    if (result) {
+      // Registered 1RMs are independent of grid history.
+      result.program = {
+        ...result.program,
+        calculation: state.current.draft.calculation,
+      };
+      apply(result.program);
+    }
     return result;
   };
   const flush = useCallback((): Promise<void> => {
@@ -107,6 +114,17 @@ export function useProgramSave(
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
+  // The worker has committed both records. Undo edits the row, never the client's RM.
+  const acceptMaximum = (saved: Program, context: HistoryContext) => {
+    const current = state.current;
+    const before = current.draft;
+    recordHistory(history.current, before, saved, context);
+    current.draft = current.lastSaved = saved;
+    current.savedRevision = ++current.revision;
+    setDraft(saved);
+    setStatus("saved");
+    setError("");
+  };
   const discard = () => {
     if (state.current.pending) return;
     history.current = newHistory();
@@ -123,6 +141,7 @@ export function useProgramSave(
     status,
     error,
     discard,
+    acceptMaximum,
     endGroup,
     undo: () => travel("undo"),
     redo: () => travel("redo"),

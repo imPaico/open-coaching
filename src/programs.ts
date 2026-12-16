@@ -372,6 +372,9 @@ export function classifyRow(
     );
   return {
     ...row,
+    ...(changed && row.calculation
+      ? { calculation: { ...row.calculation, maximum_id: undefined } }
+      : {}),
     classification_id: classification?.id ?? null,
     classification_name: classification?.name ?? "",
     classification_group: classification?.group ?? null,
@@ -387,7 +390,13 @@ export function classifyRow(
           exercise_id: null,
           exercise_name: "",
           ...(row.calculation
-            ? { calculation: { ...row.calculation, exercise_id: null } }
+            ? {
+                calculation: {
+                  ...row.calculation,
+                  maximum_id: undefined,
+                  exercise_id: null,
+                },
+              }
             : {}),
         }
       : {}),
@@ -450,7 +459,11 @@ export function pasteCells(
         if (key === "exercise_name") {
           row.exercise_id = null;
           if (row.calculation)
-            row.calculation = { ...row.calculation, exercise_id: null };
+            row.calculation = {
+              ...row.calculation,
+              maximum_id: undefined,
+              exercise_id: null,
+            };
         }
       }
     }),
@@ -518,6 +531,8 @@ export function fillCells(
         if (next[i].calculation || source.calculation?.exercise_id)
           next[i].calculation = {
             ...next[i].calculation,
+            maximum_id:
+              i === sourceRow ? source.calculation?.maximum_id : undefined,
             exercise_id: source.calculation?.exercise_id ?? null,
           };
       }
@@ -546,6 +561,7 @@ export function fillCells(
       if (rows[i].calculation)
         next[i].calculation = {
           ...next[i].calculation,
+          maximum_id: rows[i].calculation?.maximum_id,
           exercise_id: rows[i].calculation?.exercise_id ?? null,
         };
     }
