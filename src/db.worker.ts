@@ -1,4 +1,12 @@
 import { prepareProgramMaximum } from "./program-maximum";
+import appointmentSchema from "./migrations/014.sql?raw";
+import {
+  CalendarError,
+  ensureCalendar,
+  validateAgenda,
+  type Agenda,
+} from "./appointments";
+import { changeAgenda } from "./agenda-store";
 import subscriptionSchema from "./migrations/013.sql?raw";
 import {
   validateSubscriptions,
@@ -115,6 +123,7 @@ const schemas = [
   appearanceSchema,
   executionSchema,
   subscriptionSchema,
+  appointmentSchema,
 ] as const;
 const supportedVersion = (version: number) =>
   Number.isInteger(version) && version >= 1 && version <= schemas.length;
@@ -144,6 +153,7 @@ let startup: Promise<Snapshot> | undefined;
 let candidate:
   | (Snapshot & {
       token: string;
+      agenda: Agenda;
       legacySettings: LegacySettings | null;
       exports: LegacyExport[];
     })
@@ -992,6 +1002,8 @@ async function migrateDatabase() {
       exec(subscriptionSchema);
       validateLibrary(snapshot());
     });
+  if (db.selectValue("PRAGMA user_version") === 13)
+    transaction(() => exec(appointmentSchema));
 }
 
 async function loadDatabase(): Promise<Snapshot> {
@@ -1160,6 +1172,11 @@ async function inspect(bytes: Uint8Array) {
       );
     }
     if (version >= 12) expected.program_rows.push("execution_data");
+    if (version >= 14) {
+      expected.calendar_settings = ["id", "data"];
+      expected.calendar_events = ["id", "client_id", "data"];
+      expected.calendar_sync_queue = ["id", "data"];
+    }
     if (version >= 13) {
       expected.subscription_plans = ["id", "data"];
       expected.client_subscriptions = ["id", "client_id", "plan_id", "data"];
@@ -1283,14 +1300,19 @@ async function inspect(bytes: Uint8Array) {
       converted.programs = recoverLegacyExecution(converted.programs, exports);
     validateLibrary(converted, false, false, false, false);
     const retained = new Set(converted.programs.map((p) => p.id));
+    const agenda: Agenda =
+      version >= 14 ? readAgenda(temp) : { events: [], jobs: [], link: null };
+    if (agenda.link) agenda.link.active = false;
     candidate = {
       ...converted,
+      agenda,
       legacySettings,
       exports: exports.filter((e) => retained.has(e.programId)),
       token: crypto.randomUUID(),
     };
     return {
       token: candidate.token,
+      appointments: agenda.events.filter((e) => !e.deleted).length,
       subscriptionPlans: candidate.subscriptionPlans?.length ?? 0,
       clientSubscriptions: candidate.clientSubscriptions?.length ?? 0,
       exercises: data.exercises.length,
@@ -1309,10 +1331,99 @@ async function inspect(bytes: Uint8Array) {
       pool.unlink("/candidate.sqlite3");
   }
 }
+function clientIds(source: Database) {
+  return new Set(
+    rows<{ id: string }>("SELECT id FROM clients", [], source).map((c) => c.id),
+  );
+}
+function readAgenda(source = db): Agenda {
+  const settings = rows<{ id: number; data: string }>(
+    "SELECT * FROM calendar_settings",
+    [],
+    source,
+  );
+  ensureCalendar(
+    !settings.length || (settings.length === 1 && settings[0].id === 1),
+  );
+  const link = settings.length ? JSON.parse(settings[0].data) : null;
+  ensureCalendar(!settings.length || link);
+  const events = rows<{ id: string; client_id: string | null; data: string }>(
+    "SELECT * FROM calendar_events",
+    [],
+    source,
+  ).map((row) => {
+    const event = JSON.parse(row.data);
+    ensureCalendar(row.id === event.id && row.client_id === event.clientId);
+    return event;
+  });
+  const jobs = rows<{ id: string; data: string }>(
+    "SELECT * FROM calendar_sync_queue",
+    [],
+    source,
+  ).map((row) => {
+    const job = JSON.parse(row.data);
+    ensureCalendar(row.id === job.id);
+    return job;
+  });
+  const data = { events, jobs, link };
+  validateAgenda(data, clientIds(source));
+  return data;
+}
+function persistAgenda(agenda: Agenda, before?: Agenda) {
+  if (agenda.link && before?.link !== agenda.link)
+    exec(
+      "INSERT INTO calendar_settings(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+      [JSON.stringify(agenda.link)],
+    );
+  const events = new Map(agenda.events.map((e) => [e.id, e]));
+  const jobs = new Map(agenda.jobs.map((q) => [q.id, q]));
+  for (const old of before?.jobs ?? []) {
+    if (!jobs.has(old.id))
+      exec("DELETE FROM calendar_sync_queue WHERE id=?", [old.id]);
+    else if (jobs.get(old.id) === old) jobs.delete(old.id);
+  }
+  for (const old of before?.events ?? []) {
+    if (!events.has(old.id))
+      exec("DELETE FROM calendar_events WHERE id=?", [old.id]);
+    else if (events.get(old.id) === old) events.delete(old.id);
+  }
+  for (const e of events.values())
+    exec(
+      "INSERT INTO calendar_events(id,client_id,data) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,client_id=excluded.client_id",
+      [e.id, e.clientId, JSON.stringify(e)],
+    );
+  for (const q of jobs.values())
+    exec(
+      "INSERT INTO calendar_sync_queue(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+      [q.id, JSON.stringify(q)],
+    );
+}
+
 async function handle(r: Request) {
   if (r.action === "init") return (startup ??= initialize());
   await (startup ??= initialize());
   switch (r.action) {
+    case "calendar":
+      return readAgenda();
+    case "saveAppointment":
+    case "deleteAppointment":
+    case "linkCalendar":
+    case "startCalendarSync":
+    case "finishCalendarSync":
+    case "retryCalendarSync":
+      return transaction(() => {
+        const before = readAgenda();
+        const agenda = changeAgenda(before, r, (id) => {
+          const client = rows<{ data: string }>(
+            "SELECT data FROM clients WHERE id=?",
+            [id],
+          )[0];
+          return client ? (JSON.parse(client.data) as Client).name : undefined;
+        });
+        validateAgenda(agenda, clientIds(db));
+        persistAgenda(agenda, before);
+        return agenda;
+      });
     case "saveSubscriptionPlan": {
       const data = snapshot();
       const plan = {
@@ -1995,12 +2106,13 @@ async function handle(r: Request) {
       const c = candidate;
       const result = transaction(() => {
         exec(
-          "DELETE FROM client_subscriptions; DELETE FROM subscription_plans; DELETE FROM google_exports; DELETE FROM google_settings; DELETE FROM program_rows; DELETE FROM program_sessions; DELETE FROM program_weeks; DELETE FROM programs; UPDATE folders SET parent_id=NULL; DELETE FROM folders; DELETE FROM clients; DELETE FROM calculator_settings; DELETE FROM exercise_tags; DELETE FROM exercises; DELETE FROM tags; DELETE FROM classifications; DELETE FROM classification_groups; DELETE FROM program_tags;",
+          "DELETE FROM calendar_sync_queue; DELETE FROM calendar_events; DELETE FROM calendar_settings; DELETE FROM client_subscriptions; DELETE FROM subscription_plans; DELETE FROM google_exports; DELETE FROM google_settings; DELETE FROM program_rows; DELETE FROM program_sessions; DELETE FROM program_weeks; DELETE FROM programs; UPDATE folders SET parent_id=NULL; DELETE FROM folders; DELETE FROM clients; DELETE FROM calculator_settings; DELETE FROM exercise_tags; DELETE FROM exercises; DELETE FROM tags; DELETE FROM classifications; DELETE FROM classification_groups; DELETE FROM program_tags;",
         );
         insertDefinitions(c);
         insertClassifications(c.classifications);
         insertCatalog(c);
         insertLibrary(c);
+        persistAgenda(c.agenda);
         if (c.legacySettings)
           exec("INSERT INTO google_settings(id,data) VALUES(1,?)", [
             JSON.stringify(c.legacySettings),
@@ -2031,7 +2143,8 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       const error =
         e instanceof UserError
           ? e
-          : e instanceof SubscriptionValidationError ||
+          : e instanceof CalendarError ||
+              e instanceof SubscriptionValidationError ||
               e instanceof ClassificationValidationError ||
               e instanceof IntensityReferenceError
             ? new UserError("VAL_INPUT", e.message)

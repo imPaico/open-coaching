@@ -202,7 +202,7 @@ test("cartelle, settimane, griglia, catalogo, copie, backup e riapertura offline
   const original = await exportFile(page);
   sql(
     original,
-    `assert db.execute('PRAGMA user_version').fetchone()[0]==13
+    `assert db.execute('PRAGMA user_version').fetchone()[0]==14
 assert db.execute('SELECT count(*) FROM folders').fetchone()[0]==2
 assert db.execute('SELECT count(*) FROM program_weeks').fetchone()[0]==2
 assert db.execute('SELECT count(*) FROM program_sessions').fetchone()[0]==3
@@ -386,7 +386,7 @@ test("backup v1 compatibile, avviso e rifiuto di cicli e riferimenti orfani v2",
   await fs.copyFile(original, legacy);
   sql(
     legacy,
-    "db.executescript('DROP TABLE client_subscriptions; DROP TABLE subscription_plans; DROP TABLE google_exports; DROP TABLE google_settings; DROP TABLE program_rows; DROP TABLE program_sessions; DROP TABLE program_weeks; DROP TABLE programs; DROP TABLE folders; DROP TABLE clients; DROP TABLE calculator_settings; ALTER TABLE exercises DROP COLUMN classification_id; DROP TABLE classifications; DROP TABLE classification_groups; DROP TABLE program_tags; PRAGMA user_version=1;');db.commit()",
+    "db.executescript('DROP TABLE calendar_sync_queue; DROP TABLE calendar_events; DROP TABLE calendar_settings; DROP TABLE client_subscriptions; DROP TABLE subscription_plans; DROP TABLE google_exports; DROP TABLE google_settings; DROP TABLE program_rows; DROP TABLE program_sessions; DROP TABLE program_weeks; DROP TABLE programs; DROP TABLE folders; DROP TABLE clients; DROP TABLE calculator_settings; ALTER TABLE exercises DROP COLUMN classification_id; DROP TABLE classifications; DROP TABLE classification_groups; DROP TABLE program_tags; PRAGMA user_version=1;');db.commit()",
   );
   const mutations = [
     "UPDATE folders SET parent_id=id",
@@ -420,6 +420,6 @@ test("backup v1 compatibile, avviso e rifiuto di cicli e riferimenti orfani v2",
   await restore(page);
   sql(
     await exportFile(page),
-    "assert db.execute('PRAGMA user_version').fetchone()[0]==13\nassert db.execute('SELECT count(*) FROM programs').fetchone()[0]==0\nassert db.execute('SELECT count(*) FROM exercises').fetchone()[0]==876",
+    "assert db.execute('PRAGMA user_version').fetchone()[0]==14\nassert db.execute('SELECT count(*) FROM programs').fetchone()[0]==0\nassert db.execute('SELECT count(*) FROM exercises').fetchone()[0]==876",
   );
 });

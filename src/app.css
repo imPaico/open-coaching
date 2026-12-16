@@ -71,7 +71,7 @@ h3 {
 p {
   margin: 0;
 }
-[data-slot="button"] {
+[data-slot="button"]:where(:not([data-slot="calendar"] *, .temporal-input *)) {
   min-height: 40px;
   border-radius: 8px;
   font-size: 14px;
@@ -110,6 +110,13 @@ p {
   color: var(--muted-foreground);
 }
 
+.temporal-input input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.temporal-input input {
+  font-size: inherit;
+}
+.temporal-input,
 [data-slot="input"],
 [data-slot="select-trigger"] {
   min-height: 40px;

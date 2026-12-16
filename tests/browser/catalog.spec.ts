@@ -108,10 +108,10 @@ test("catalogo completo, filtri AND e muscoli secondari, senza richieste esterne
   const file = await exportBackup(page);
   checkDatabase(
     file,
-    `assert db.execute('PRAGMA user_version').fetchone()[0]==13
+    `assert db.execute('PRAGMA user_version').fetchone()[0]==14
 assert db.execute('SELECT count(*) FROM exercises').fetchone()[0]==876
 assert db.execute('SELECT count(DISTINCT source_id) FROM exercises').fetchone()[0]==876
-assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}=={'exercises','tags','exercise_tags','folders','programs','program_weeks','program_sessions','program_rows','google_settings','google_exports','classifications','classification_groups','program_tags','clients','calculator_settings','client_subscriptions','subscription_plans'}
+assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}=={'exercises','tags','exercise_tags','folders','programs','program_weeks','program_sessions','program_rows','google_settings','google_exports','classifications','classification_groups','program_tags','clients','calculator_settings','client_subscriptions','subscription_plans','calendar_events','calendar_settings','calendar_sync_queue'}
 assert not db.execute('SELECT id FROM exercises WHERE NOT EXISTS(SELECT 1 FROM exercise_tags WHERE exercise_id=exercises.id)').fetchall()
 assert not db.execute('PRAGMA foreign_key_check').fetchall()
 assert not db.execute("SELECT 1 FROM exercise_tags et JOIN tags t ON t.id=et.tag_id WHERE (t.category='muscle' AND (et.role IS NULL OR et.role NOT IN ('primary','secondary'))) OR (t.category!='muscle' AND et.role IS NOT NULL)").fetchall()

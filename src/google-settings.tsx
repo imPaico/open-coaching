@@ -34,6 +34,7 @@ import {
   retrySheetCleanup,
   sheetUrl,
 } from "./google-workspace";
+import "./calendar-sync";
 
 const prompt =
   "Aiutami a collegare Open Coaching a Google Calendar, Drive e Fogli. Usa la skill open-coaching-google-setup inclusa nel progetto. Guidami nella creazione delle credenziali Google Cloud, configura l'app mantenendo il mio archivio attuale e verifica tutti e tre i servizi.";
@@ -42,7 +43,7 @@ const services = [
     "calendar",
     CalendarDays,
     "Google Calendar",
-    "Legge i colori disponibili senza consultare gli appuntamenti.",
+    "Verifica i colori senza leggere eventi. Per inviare appuntamenti apri Calendario e scegli Collega calendario.",
   ],
   [
     "drive",
@@ -167,8 +168,10 @@ export default function GoogleSettings() {
       </div>
       <p className="text-sm text-muted-foreground">
         Il collegamento è facoltativo. {verificationInfo} Puoi generare e
-        condividere i fogli dal profilo cliente in Programmi. Dopo il
-        ricaricamento o alla scadenza dovrai riconnetterti.
+        condividere i fogli dal profilo cliente in Programmi. Se hai attivato il
+        calendario, la connessione riprende gli invii degli appuntamenti,
+        incluso il nome dell’eventuale cliente. Dopo il ricaricamento o alla
+        scadenza dovrai riconnetterti.
       </p>
       <div className="grid min-w-0 gap-5 md:grid-cols-2">
         <div className="grid min-w-0 content-start gap-2">

@@ -192,7 +192,7 @@ test("worker: isolamento, archiviazione, backup e ripristino", async ({
     const bytes = await w.ocRequest("export");
     return w.ocRequest("inspectBackup", bytes);
   });
-  expect(preview.version).toBe(13);
+  expect(preview.version).toBe(14);
   expect(preview.subscriptionPlans).toBe(1);
   expect(preview.clientSubscriptions).toBe(1);
   await request(page, "deleteClientSubscription", {

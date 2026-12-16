@@ -104,6 +104,7 @@ export type Snapshot = {
   programs: Program[];
 };
 export type RestorePreview = {
+  appointments: number;
   subscriptionPlans: number;
   clientSubscriptions: number;
   token: string;
@@ -115,7 +116,7 @@ export type RestorePreview = {
   excludedPrograms: number;
   intensityConversion?: import("./intensity-migration").IntensityConversionReport;
 };
-export type Requests = {
+export type Requests = import("./appointments").CalendarRequests & {
   saveSubscriptionPlan: { input: SubscriptionPlan; output: Snapshot };
   saveClientSubscription: {
     input: { period: ClientSubscription; editing: boolean };

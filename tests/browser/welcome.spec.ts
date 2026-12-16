@@ -73,7 +73,7 @@ test("menu laterale comprimibile e navigazione su telefono", async ({
   ).toBeVisible();
   for (const width of [320, 390, 760, 768, 1024, 1140, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    await expect(nav.getByRole("button")).toHaveCount(5);
+    await expect(nav.getByRole("button")).toHaveCount(6);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);

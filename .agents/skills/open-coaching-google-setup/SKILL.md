@@ -25,10 +25,17 @@ Accompagna il coach in italiano, un passaggio alla volta. Se puoi usare il brows
 
 ## Verifica con il coach
 
-1. Scegli **Salva configurazione**, poi **Connetti Google**. Lascia scegliere l'account e autorizzare il popup al coach. Controlla l'account mostrato, quando disponibile. La sessione termina alla scadenza o al ricaricamento. Resta salvato solo l'ID nel browser.
-2. Usa **Verifica connessione**. Calendar legge i colori disponibili e Drive i dati dell'account. Prima della prova di Fogli spiega che sarà creato un foglio vuoto in Drive, letto e spostato nel cestino. Fai confermare **Verifica con Fogli** al coach. Se preferisce evitare la creazione, seleziona **Solo Calendar e Drive** e segnala Fogli come non verificato.
-3. Riporta separatamente i tre esiti. “Autorizzato” indica che manca la verifica effettiva. Se resta un file, usa **Riprova pulizia** sullo stesso documento prima di lasciare o ricaricare la pagina. Se manca il collegamento dopo un errore di rete cerca in Drive “Open Coaching · Prova” con l'orario corretto insieme al coach. Non cestinare altri documenti o svuotare il cestino.
-4. **Disconnetti** chiude solo la sessione. **Revoca autorizzazioni** richiede conferma e rimuove il consenso al progetto su Google. **Rimuovi configurazione** dopo la disconnessione dimentica l'ID locale. Non effettuare queste azioni se il coach desidera mantenere il collegamento. Non sono previste sincronizzazioni, condivisioni o esportazioni di dati clienti.
+1. Scegli **Salva configurazione**. Spiega al coach che a ogni accesso la verifica di Fogli crea un foglio vuoto, ne legge l'ID e lo sposta nel cestino. Scegli **Connetti Google**. Lascia scegliere l'account e autorizzare il popup al coach. Controlla l'account mostrato, quando disponibile. La sessione termina alla scadenza o al ricaricamento. L'ID client resta nelle impostazioni del browser. Il token resta solo in memoria.
+2. Attendi la verifica automatica, anche per gli accessi da **Calendario**. Calendar legge i colori disponibili e Drive i dati dell'account. La prova di Fogli parte solo dopo la verifica di Drive. Leggi i risultati in **Impostazioni → Integrazioni**. Se un servizio segnala un errore, risolvi la causa e usa **Riprova verifica** se disponibile.
+3. Riporta separatamente i tre esiti. “Autorizzato” indica che manca la verifica effettiva. Se resta un file, usa **Riprova pulizia** sullo stesso documento con lo stesso account prima di lasciare o ricaricare la pagina. Se manca il collegamento dopo un errore di rete cerca in Drive “Open Coaching · Prova” con l'orario corretto insieme al coach. Non cestinare altri documenti o svuotare il cestino.
+4. **Disconnetti** chiude solo la sessione. **Revoca autorizzazioni** richiede conferma e rimuove il consenso al progetto su Google. **Rimuovi configurazione** dopo la disconnessione dimentica l'ID locale. Non effettuare queste azioni se il coach desidera mantenere il collegamento.
+
+## Collegare e provare il calendario dedicato
+
+1. La verifica dei colori controlla soltanto l'accesso. Per inviare appuntamenti apri **Calendario**. Prima di procedere controlla con il coach l'account e gli eventi in attesa. Spiega che saranno inviati titolo, eventuale nome cliente, orari, luogo e descrizione. Non inserire dati personali nel collaudo.
+2. Con l'autorizzazione del proprietario usa **Collega calendario** e conferma. L'app crea il calendario secondario **Open Coaching**. Se il collegamento è già attivo, basta riconnettere lo stesso account. Dopo un ripristino conferma il collegamento esistente. Non creare calendari a mano o richiedere nuovi permessi.
+3. Per un collaudo autorizzato crea **Prova Open Coaching** con un suffisso univoco e senza cliente. Attendi **Sincronizzato**, controlla titolo e orario nel calendario dedicato su Google, cambia titolo e orario nell'app e verifica che sia cambiato lo stesso evento. Elimina soltanto la prova dall'app, conferma e verificane la scomparsa su Google. Segnala eventuali operazioni rimaste in attesa.
+4. Per inviare la coda lascia aperta l'app online e connessa. Se cambia account, torna a quello originale. In caso di conflitto chiedi al coach prima di sovrascrivere una modifica o confermare una cancellazione su Google. Le modifiche esterne non rientrano nell'app.
 
 ## Se qualcosa non funziona
 

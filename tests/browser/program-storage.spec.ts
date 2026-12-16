@@ -56,7 +56,7 @@ for (const failMigration of [false, true]) {
       "-c",
       `import sqlite3,sys,json
 db=sqlite3.connect(sys.argv[1])
-assert db.execute('PRAGMA user_version').fetchone()[0]==13
+assert db.execute('PRAGMA user_version').fetchone()[0]==14
 assert db.execute('SELECT id,name,source_id FROM exercises').fetchall()==[('custom','Esercizio precedente',None)]
 assert db.execute('SELECT * FROM tags').fetchall()==[('tag','my tag','custom')]
 assert db.execute('SELECT * FROM exercise_tags').fetchall()==[('custom','tag',None)]
@@ -287,7 +287,7 @@ for (const version of [2, 3])
         "-c",
         `import sqlite3,sys,json
 db=sqlite3.connect(sys.argv[1])
-assert db.execute('PRAGMA user_version').fetchone()[0]==13
+assert db.execute('PRAGMA user_version').fetchone()[0]==14
 assert db.execute('SELECT count(*) FROM programs').fetchone()[0]==0
 assert db.execute('SELECT count(*) FROM program_rows').fetchone()[0]==0
 assert db.execute('SELECT count(*) FROM folders').fetchone()[0]==0

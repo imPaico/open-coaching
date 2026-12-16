@@ -438,7 +438,7 @@ test("worker: anteprima non mutante, obsolescenza, isolamento, snapshot e anagra
     const req = (window as any).ocRequest;
     const file = await req("export");
     const inspected = await req("inspectBackup", file);
-    if (inspected.version !== 13) throw new Error("wrong backup version");
+    if (inspected.version !== 14) throw new Error("wrong backup version");
     await req("restore", inspected.token);
   });
   expect(await request(page, "snapshot")).toEqual(saved);
@@ -495,7 +495,7 @@ function fixture(version = 6) {
 }
 for (const version of [6, 7])
   for (const fail of [false, true])
-    test(`migrazione v${version} → v13, copia recuperabile${fail ? ", rollback e riavvio" : ""}`, async ({
+    test(`migrazione v${version} → v14, copia recuperabile${fail ? ", rollback e riavvio" : ""}`, async ({
       page,
     }) => {
       await bridge(page);
@@ -557,7 +557,7 @@ for (const version of [6, 7])
           current: (await req("inspectBackup", current)).version,
         };
       });
-      expect(versions).toEqual({ previous: version, current: 13 });
+      expect(versions).toEqual({ previous: version, current: 14 });
       await page.reload();
       await expect(
         page.getByRole("heading", { name: "Clienti", exact: true }),
@@ -565,7 +565,7 @@ for (const version of [6, 7])
       expect(await request(page, "snapshot")).toEqual(current);
     });
 
-test("backup v6 convertito solo al ripristino, round trip v13, storico incoerente rifiutato", async ({
+test("backup v6 convertito solo al ripristino, round trip v14, storico incoerente rifiutato", async ({
   page,
 }, info) => {
   await bridge(page);

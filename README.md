@@ -41,7 +41,7 @@ Accanto al carico o all’avviso **1RM mancante**, scegli **Associa massimale** 
 
 ## Collegare Google Workspace (facoltativo)
 
-In **Impostazioni → Integrazioni → Google Workspace** puoi collegare il tuo account e controllare Calendar, Drive e Fogli. Puoi continuare a usare Open Coaching offline senza configurare Google. Per consegnare un programma su Drive devi scegliere esplicitamente di generare o aggiornare il foglio. Misurazioni, massimali e backup restano locali.
+In **Impostazioni → Integrazioni → Google Workspace** puoi collegare il tuo account e controllare Calendar, Drive e Fogli. Puoi continuare a usare Open Coaching offline senza configurare Google. Il calendario degli appuntamenti si collega separatamente. Per consegnare un programma su Drive devi scegliere esplicitamente di generare o aggiornare il foglio. Misurazioni, massimali e backup restano locali.
 
 ### Configurazione assistita
 
@@ -54,7 +54,7 @@ Apri la cartella del progetto con un assistente IA e incolla il messaggio seguen
 1. Apri l'app con il profilo e l'indirizzo abituali. Scegli **Copia origine**. Non cambiare porta per collegare Google.
 2. Nel tuo progetto [Google Cloud](https://console.cloud.google.com/) abilita Google Calendar API, Google Drive API e Google Sheets API. Configura [Google Auth Platform](https://developers.google.com/workspace/guides/configure-oauth-consent) e, per un account personale, aggiungiti agli utenti di prova del pubblico esterno in modalità Test. Concedi solo `https://www.googleapis.com/auth/drive.file` e `https://www.googleapis.com/auth/calendar.app.created`. Questi permessi consentono di gestire file usati dall'app e calendari creati dall'app.
 3. Crea un [client OAuth di tipo Applicazione web](https://console.cloud.google.com/auth/clients). Inserisci il valore copiato nelle **Origini JavaScript autorizzate**. Incolla nell'app solo l'ID pubblico che termina con `.apps.googleusercontent.com`, poi premi **Salva configurazione**. Non servono chiavi API, segreti client o file JSON. Tieni password e codici fuori dalla chat.
-4. Premi **Connetti Google** e scegli l'account. A ogni accesso l'app verifica automaticamente i servizi autorizzati. Legge i colori di Calendar e l'identità di Drive. Se Drive risponde, crea un foglio vuoto, ne controlla l'ID e lo sposta nel cestino. Puoi cambiare sezione durante la prova. Trovi gli esiti in **Impostazioni → Integrazioni**. Se un controllo fallisce puoi usare **Riprova verifica**. Se resta un documento usa **Riprova pulizia** con lo stesso account prima di ricaricare la pagina. In caso di interruzione controlla in Drive i file “Open Coaching · Prova” con l'orario della prova.
+4. Premi **Connetti Google** e scegli l'account. A ogni accesso, anche da **Calendario**, l'app verifica automaticamente i servizi autorizzati. Legge i colori di Calendar e l'identità di Drive. Se Drive risponde, crea un foglio vuoto, ne controlla l'ID e lo sposta nel cestino. Puoi cambiare sezione durante la prova. Trovi gli esiti in **Impostazioni → Integrazioni**. Se un controllo fallisce puoi usare **Riprova verifica**. Se resta un documento usa **Riprova pulizia** con lo stesso account prima di ricaricare la pagina. In caso di interruzione controlla in Drive i file “Open Coaching · Prova” con l'orario della prova.
 5. Per il collaudo con un progetto di prova autorizzato dal proprietario, verifica che tutte le schede riportino **Verificato** e che il foglio sia nel cestino. Ricarica l'app e controlla che resti solo l'ID. Riconnettiti e prova la revoca solo se autorizzato. I test Playwright in `tests/browser/google-workspace.spec.ts` simulano Google e non richiedono credenziali.
 
 Il browser conserva l'ID per origine, separatamente dall'archivio. L'accesso dura fino alla scadenza, alla chiusura o al ricaricamento della scheda. **Disconnetti** chiude la sessione locale. **Revoca autorizzazioni** ritira il consenso al progetto su Google. **Rimuovi configurazione** dopo la disconnessione dimentica l'ID in questo browser. Se il popup non si apre, consentilo per l'origine corrente. Per altri problemi consulta la sezione finale della skill.
@@ -69,12 +69,24 @@ Il browser conserva l'ID per origine, separatamente dall'archivio. L'accesso dur
 
 Il foglio non si sincronizza automaticamente con l'editor. I risultati su Google restano nel documento e non sono inclusi nel backup locale. Eliminare un programma dall'app non cancella la copia su Drive.
 
+### Appuntamenti e Google Calendar
+
+[Guarda la vista settimanale con appuntamenti di esempio](docs/calendario.png)
+
+Apri **Calendario** dopo Clienti. Scegli **Mese** o **Settimana**, poi premi su un giorno, su un orario o su **Nuovo evento**. L'orario segue Europe/Rome. La durata iniziale è un'ora. Per gli eventi di tutto il giorno la data di fine mostrata è inclusa. Premi sull'appuntamento per modificarlo o eliminarlo.
+
+1. Per lavorare solo sul dispositivo basta salvare gli eventi. Per inviarli a Google, connetti il tuo account e scegli **Collega calendario**. Controlla l'account e il numero di operazioni in attesa prima di confermare. Verrà creato un calendario secondario **Open Coaching** con il [permesso già previsto](https://developers.google.com/workspace/calendar/api/auth).
+2. L'app invia creazioni, modifiche e cancellazioni, anche quando sei in altre sezioni. Su Google compaiono titolo preceduto dall'eventuale nome cliente, orari, luogo e descrizione. Non vengono aggiunti invitati o recapiti dall'anagrafica. Evita informazioni riservate nei campi liberi. Le modifiche fatte su Google non vengono importate. Se c'è un conflitto, controlla entrambe le versioni prima di scegliere **Risolvi conflitto**.
+3. Offline o con accesso scaduto, le operazioni restano nella coda locale. Apri l'app online e riconnetti lo stesso account per riprendere. Gli errori temporanei vengono ritentati automaticamente. Gli altri consentono di intervenire e premere **Riprova**. Con l'app chiusa gli invii sono sospesi.
+4. La migrazione a v14 conserva una copia recuperabile. Il backup include gli appuntamenti, gli identificativi dell'account e del calendario e la coda, senza token OAuth. Dopo il ripristino controlla gli eventi e scegli **Conferma collegamento** prima di riprendere. I backup precedenti alla v14 ripristinano un calendario locale vuoto e non modificano Google.
+5. Per il collaudo autorizzato crea una prova senza cliente, controlla su Google titolo e orario, modificali nell'app e verifica lo stesso evento. Elimina la prova da Open Coaching e verifica che sia sparita dal calendario dedicato.
+
 ## Dati e passaggio dalla v1
 
 Il database SQLite si trova nel filesystem privato del browser (OPFS). Conta la combinazione di profilo, protocollo, indirizzo e porta. `localhost` e `127.0.0.1` sono origini distinte. La cartella del progetto e lo ZIP non contengono l’archivio personale.
 
 - Per trasferire i dati apri **Backup → Esporta backup** nella versione precedente. Conserva il file originale. In v2 usa **Backup → Ripristina da file** e controlla i conteggi e gli eventuali avvisi di conversione.
-- **Il ripristino sostituisce l’archivio corrente.** Esporta anche quest’ultimo prima di confermare. Sono previsti backup Open Coaching con schema da 1 a 13 fino a 64 MB. Per gli archivi più vecchi l’anteprima segnala i programmi privi di cliente esclusi dal ripristino e le eventuali conversioni delle vecchie regole di intensità.
+- **Il ripristino sostituisce l’archivio corrente.** Esporta anche quest’ultimo prima di confermare. Sono previsti backup Open Coaching con schema da 1 a 14 fino a 64 MB. Per gli archivi più vecchi l’anteprima segnala i programmi privi di cliente esclusi dal ripristino e le eventuali conversioni delle vecchie regole di intensità.
 - La copia precedente è recuperabile in **Backup** dopo una migrazione o un ripristino. La cancellazione dei dati del sito può eliminare entrambe le copie. Conserva backup periodici all’esterno del browser.
 - Le vecchie impostazioni Google e i riferimenti di esportazione possono restare nei backup per compatibilità. Non vengono letti dalla nuova integrazione. Tratta i file come dati riservati.
 - La build di produzione prepara la cache delle risorse al primo utilizzo. Attendi **Pronto anche offline** prima di scollegarti. Per aggiornare una versione già in uso, chiudi le schede dell’app e riapri la stessa origine.

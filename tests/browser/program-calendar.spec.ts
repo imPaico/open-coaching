@@ -261,7 +261,7 @@ test("date persistenti, settimane in ordine, offline, snapshot e validazione wor
   ).toHaveValue("Stacco");
   const exported = await request(page, "export");
   const preview = await request(page, "inspectBackup", exported);
-  expect(preview.version).toBe(13);
+  expect(preview.version).toBe(14);
   await request(page, "restore", preview.token);
   expect((await request(page, "snapshot")).programs[0]).toEqual(
     await request(page, "getProgram", {
