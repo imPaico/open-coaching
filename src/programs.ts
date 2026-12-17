@@ -37,6 +37,18 @@ export const newRow = (): ProgramRow => ({
   intensity: "",
   notes: "",
 });
+export function hasPrescription(row: ProgramRow) {
+  return Boolean(
+    row.sets !== null ||
+    row.reps !== null ||
+    row.classification_id ||
+    row.exercise_id ||
+    row.exercise_name.trim() ||
+    row.intensity.trim() ||
+    row.notes.trim(),
+  );
+}
+
 export const newSession = (name = "Sessione 1"): ProgramSession => ({
   id: crypto.randomUUID(),
   name,

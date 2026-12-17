@@ -38,6 +38,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Serve lazy sections from the precache also on the first open tab.
+        clientsClaim: true,
         globPatterns: ["**/*.{js,css,html,wasm,woff2,png,svg}"],
         maximumFileSizeToCacheInBytes: 6000000,
         navigateFallback: "index.html",

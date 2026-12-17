@@ -60,6 +60,7 @@ import type {
 } from "./model";
 import {
   cellText,
+  hasPrescription,
   classifyRow,
   columns,
   columnLabels,
@@ -460,6 +461,7 @@ export function SessionGrid({
   exercises,
   onChange,
   draggedRowId,
+  highlightedClass,
   dropTarget,
   moveVersion,
   onRowDragStart,
@@ -486,6 +488,7 @@ export function SessionGrid({
   programTags?: import("./model").ProgramTag[];
   exercises: Exercise[];
   onChange: (rows: ProgramRow[]) => void;
+  highlightedClass?: string | null;
   draggedRowId: string | null;
   dropTarget: RowDropTarget | null;
   moveVersion: number;
@@ -996,6 +999,12 @@ export function SessionGrid({
             >
               <TableRow
                 data-program-row={row.id}
+                data-analysis-match={
+                  highlightedClass === row.classification_id &&
+                  hasPrescription(row)
+                    ? true
+                    : undefined
+                }
                 data-dragging={draggedRowId === row.id}
                 data-drop-before={
                   dropTarget?.sessionId === session.id &&

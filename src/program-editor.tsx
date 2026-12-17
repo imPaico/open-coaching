@@ -6,6 +6,8 @@ import { useCalculations } from "./calculator-ui";
 import { request } from "./db-client";
 import type { Snapshot } from "./model";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -15,6 +17,7 @@ import {
 } from "react";
 import {
   ArrowLeft,
+  ChartColumn,
   Plus,
   Check,
   LoaderCircle,
@@ -120,21 +123,8 @@ function ProgramOptions({
   );
 }
 
-export function ProgramEditor({
-  program,
-  data,
-  exercises,
-  classifications,
-  onSaved,
-  onClientSaved,
-  onBack,
-  onSwitch,
-  navigationBusy,
-  onDuplicated,
-  onDeleted,
-  flushRef,
-  onExportBusy,
-}: {
+const ProgramAnalysisPanel = lazy(() => import("./program-analysis-panel"));
+type EditorProps = {
   onExportBusy: (busy: boolean) => void;
   program: Program;
   data: Snapshot;
@@ -148,6 +138,40 @@ export function ProgramEditor({
   onDuplicated: (program: Program) => void;
   onDeleted: (data: Snapshot) => void;
   flushRef: RefObject<(() => Promise<void>) | null>;
+};
+
+const initialPanel = { open: false, width: 480, tab: "volume" };
+export function ProgramEditor(props: EditorProps) {
+  const [panel, setPanel] = useState(initialPanel);
+  return (
+    <BlockEditor
+      key={props.program.id}
+      {...props}
+      panel={panel}
+      updatePanel={(changes) => setPanel((prev) => ({ ...prev, ...changes }))}
+    />
+  );
+}
+
+function BlockEditor({
+  program,
+  data,
+  exercises,
+  classifications,
+  onSaved,
+  onClientSaved,
+  onBack,
+  onSwitch,
+  navigationBusy,
+  onDuplicated,
+  onDeleted,
+  flushRef,
+  onExportBusy,
+  panel,
+  updatePanel,
+}: EditorProps & {
+  panel: typeof initialPanel;
+  updatePanel: (changes: Partial<typeof initialPanel>) => void;
 }) {
   const {
     draft,
@@ -250,6 +274,52 @@ export function ProgramEditor({
   } | null>(null);
   const [weekDragging, setWeekDragging] = useState(false);
   const editor = useRef<HTMLDivElement>(null);
+  const analysisTrigger = useRef<HTMLButtonElement>(null);
+  const [workspace, setWorkspace] = useState<number>();
+  const [detail, setDetail] = useState<{ id: string | null; weekId: string }>();
+  useLayoutEffect(() => {
+    if (!panel.open) return;
+    const element = editor.current!;
+    setWorkspace(element.clientWidth);
+    const observer = new ResizeObserver(([entry]) =>
+      setWorkspace(entry.contentRect.width),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [panel.open]);
+  const overlay = (workspace ?? 0) < 1100;
+  const maxWidth = Math.floor((workspace ?? 0) * 0.45);
+  const panelWidth = Math.min(maxWidth, panel.width);
+  function closePanel() {
+    updatePanel({ open: false });
+    requestAnimationFrame(() => analysisTrigger.current?.focus());
+  }
+  function visitWeek(id: string, rowId?: string) {
+    setWeekId(id);
+    if (overlay) updatePanel({ open: false });
+    requestAnimationFrame(() => {
+      if (!rowId) {
+        if (overlay) focusWeekTab(id);
+        editor.current
+          ?.querySelector(".week-panel")
+          ?.scrollIntoView({ block: "start" });
+        return;
+      }
+      const input = editor.current?.querySelector<HTMLElement>(
+        `[data-history-field="row:${CSS.escape(rowId)}:sets"]`,
+      );
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: "center", inline: "center" });
+      input.closest("tr")?.animate(
+        [
+          { outline: "2px solid var(--primary)", outlineOffset: "-2px" },
+          { outline: "2px solid transparent", outlineOffset: "-2px" },
+        ],
+        1500,
+      );
+    });
+  }
   const weekBar = useRef<HTMLDivElement>(null);
   const [rowDrag, setRowDrag] = useState<{
     source: RowLocation;
@@ -964,6 +1034,18 @@ export function ProgramEditor({
               </p>
             </PopoverContent>
           </Popover>
+          <Button
+            ref={analysisTrigger}
+            className="analysis-toggle"
+            variant={panel.open ? "default" : "secondary"}
+            aria-label="Analisi blocco"
+            title="Analisi blocco"
+            aria-expanded={panel.open}
+            onClick={() => updatePanel({ open: !panel.open })}
+          >
+            <ChartColumn aria-hidden="true" />
+            <span>Analisi blocco</span>
+          </Button>
         </div>
         <div className="save-status" data-status={status}>
           <ProgramFileAction
@@ -1158,6 +1240,12 @@ export function ProgramEditor({
         value={week.id}
         onValueChange={setWeekId}
         className="program-sheets"
+        style={
+          {
+            "--analysis-width":
+              panel.open && !overlay ? panelWidth + "px" : undefined,
+          } as React.CSSProperties
+        }
       >
         <div className="week-content">
           <Tabs.Content value={week.id} className="week-panel">
@@ -1441,6 +1529,13 @@ export function ProgramEditor({
                   </header>
                   <SessionGrid
                     session={session}
+                    highlightedClass={
+                      panel.open &&
+                      panel.tab === "volume" &&
+                      draft.weeks.some((w) => w.id === detail?.weekId)
+                        ? detail?.id
+                        : undefined
+                    }
                     onMaximum={(rowId, trigger) => {
                       endGroup();
                       typing.current = null;
@@ -1524,6 +1619,25 @@ export function ProgramEditor({
           onDelete={deleteWeek}
           onAdd={addWeek}
         />
+        {panel.open && workspace !== undefined && (
+          <Suspense fallback={<p role="status">Apertura analisi…</p>}>
+            <ProgramAnalysisPanel
+              draft={draft}
+              data={data}
+              weekId={week.id}
+              detail={detail}
+              onDetail={setDetail}
+              tab={panel.tab}
+              onTab={(tab) => updatePanel({ tab })}
+              onVisit={visitWeek}
+              overlay={overlay}
+              width={panelWidth}
+              maxWidth={maxWidth}
+              onResize={(width) => updatePanel({ width })}
+              onClose={closePanel}
+            />
+          </Suspense>
+        )}
       </Tabs.Root>
       {placingSession && (
         <Dialog

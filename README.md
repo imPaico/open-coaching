@@ -31,6 +31,14 @@ Apri [http://127.0.0.1:4181/](http://127.0.0.1:4181/) in un browser aggiornato, 
 
 Il catalogo **Esercizi** parte da 876 voci e permette di aggiungerne altre. In **Impostazioni** puoi modificare classificazioni, tag, regole di intensità e passi di carico. Ogni programma conserva i propri riferimenti di calcolo. Per applicare nuovi valori a una scheda esistente, apri il menu della scheda e scegli **Aggiorna dati di calcolo**.
 
+### Analisi del blocco
+
+Nell’editor apri **Analisi blocco → Volume**. Il grafico e la tabella si aggiornano mentre scrivi. Ogni riga contribuisce con il valore di **Sets** alla classificazione salvata sulla riga. Sono incluse anche le serie indicate come facoltative nelle note. Le righe compilate senza Sets compaiono nell’avviso sopra il grafico e restano escluse dai totali.
+
+Seleziona una barra o una cella per vedere le serie per seduta. Espandi gli esercizi ripetuti e scegli la riga per raggiungere il campo Sets. Puoi cambiare le alzate visibili nel grafico lasciando invariata la tabella. Su desktop trascina il bordo sinistro del pannello o usa le frecce dopo averlo selezionato con Tab.
+
+In **Confronto** scegli un altro programma dello stesso cliente. Le medie includono anche le settimane vuote. La variazione percentuale è calcolata rispetto al programma scelto e mostra un trattino quando la sua media è zero. Espandi **Confronto per settimana** per leggere le differenze in serie tra settimane nella stessa posizione.
+
 ### Massimali delle varianti
 
 Le classificazioni **Squat**, **Panca** e **Stacco** usano il 1RM corrispondente mostrato nell’intestazione del programma. Per esempio, con Stacco a 200 kg, Sumo Deadlift all’80% suggerisce 160 kg. Per le altre classificazioni vale prima il 1RM dell’esercizio, poi l’eventuale riferimento configurato in **Esercizi**. Il passo di arrotondamento rimane quello dell’esercizio prescritto.

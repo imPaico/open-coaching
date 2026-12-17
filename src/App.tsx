@@ -251,7 +251,6 @@ export default function App() {
           {screen === "Clienti" ? (
             program ? (
               <ProgramEditor
-                key={program.id}
                 program={program}
                 data={data}
                 classifications={data.classifications}

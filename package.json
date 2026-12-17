@@ -13,7 +13,7 @@
     "test:e2e": "playwright test",
     "test": "npm run build && npm run test:unit && npm run test:e2e && playwright test --config playwright.demo.config.ts",
     "test:catalog": "node --experimental-strip-types --test tests/exercises.test.ts tests/catalog-view.test.ts",
-    "test:programs": "node --experimental-strip-types --test tests/programs.test.ts tests/program-execution.test.ts tests/program-tags.test.ts tests/program-calendar.test.ts tests/intensity.test.ts tests/relative-intensity.test.ts tests/intensity-migration.test.ts tests/client-library.test.ts tests/client-history.test.ts tests/client-table.test.ts tests/client-rm.test.ts tests/body-measurements.test.ts tests/demo-data.test.ts tests/subscriptions.test.ts tests/appointments.test.ts",
+    "test:programs": "node --experimental-strip-types --test tests/programs.test.ts tests/program-analysis.test.ts tests/program-execution.test.ts tests/program-tags.test.ts tests/program-calendar.test.ts tests/intensity.test.ts tests/relative-intensity.test.ts tests/intensity-migration.test.ts tests/client-library.test.ts tests/client-history.test.ts tests/client-table.test.ts tests/client-rm.test.ts tests/body-measurements.test.ts tests/demo-data.test.ts tests/subscriptions.test.ts tests/appointments.test.ts",
     "seed:demo": "node scripts/seed-demo.mjs",
     "test:demo": "npm run build && node --test tests/demo-cli.test.mjs && playwright test --config playwright.demo.config.ts",
     "test:xlsx": "node --experimental-strip-types --test tests/program-xlsx.test.ts tests/google-program.test.ts",
