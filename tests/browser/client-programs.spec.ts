@@ -428,7 +428,7 @@ for (const fail of [false, true])
     const current = await backup(page);
     sql(
       current,
-      "assert db.execute('pragma user_version').fetchone()[0]==13\nassert db.execute('select count(*) from google_exports').fetchone()[0]==2\nassert not db.execute('pragma foreign_key_check').fetchall()\nassert next(c for c in db.execute('pragma table_info(programs)') if c[1]=='client_id')[3]==1\nassert next(c for c in db.execute('pragma table_info(folders)') if c[1]=='client_id')[3]==1",
+      "assert db.execute('pragma user_version').fetchone()[0]==14\nassert db.execute('select count(*) from google_exports').fetchone()[0]==2\nassert not db.execute('pragma foreign_key_check').fetchall()\nassert next(c for c in db.execute('pragma table_info(programs)') if c[1]=='client_id')[3]==1\nassert next(c for c in db.execute('pragma table_info(folders)') if c[1]=='client_id')[3]==1",
     );
     const previous = await backup(page, true);
     sql(
@@ -437,7 +437,7 @@ for (const fail of [false, true])
     );
   });
 
-test("backup v5: anteprima non mutante, esclusione esplicita, ripristino v13", async ({
+test("backup v5: anteprima non mutante, esclusione esplicita, ripristino v14", async ({
   page,
 }, info) => {
   await bridge(page);

@@ -182,7 +182,35 @@ export class GoogleError extends Error {
     this.status = status;
   }
 }
-async function api<T>(url: string, method = "GET", data?: object): Promise<T> {
+export function calendarAccess() {
+  return state.connected &&
+    state.accountId &&
+    state.results.calendar?.status !== missing
+    ? state.accountId
+    : undefined;
+}
+export function calendarApi<T>(
+  accountId: string,
+  path: string,
+  method = "GET",
+  data?: object,
+  etag?: string,
+): Promise<T> {
+  if (!accountId || calendarAccess() !== accountId || !navigator.onLine)
+    throw new GoogleError(0, "Controlla la rete e l’account collegato.");
+  return api<T>(
+    "https://www.googleapis.com/calendar/v3/calendars" + path,
+    method,
+    data,
+    etag,
+  );
+}
+async function api<T>(
+  url: string,
+  method = "GET",
+  data?: object,
+  etag?: string,
+): Promise<T> {
   if (!token || Date.now() >= expiresAt) {
     expire();
     throw new GoogleError(401, expired);
@@ -198,6 +226,7 @@ async function api<T>(url: string, method = "GET", data?: object): Promise<T> {
       signal: AbortSignal.timeout(20000),
       headers: {
         Authorization: "Bearer " + session,
+        ...(etag ? { "If-Match": etag } : {}),
         ...(data ? { "Content-Type": "application/json" } : {}),
       },
       body: data ? JSON.stringify(data) : undefined,

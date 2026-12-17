@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  CalendarDays,
   CreditCard,
   DatabaseBackup,
   Dumbbell,
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 
 const sections = [
   { label: "Clienti", icon: UsersRound },
+  { label: "Calendario", icon: CalendarDays },
   { label: "Esercizi", icon: Dumbbell },
   { label: "Abbonamenti", icon: CreditCard },
   { label: "Backup", icon: DatabaseBackup },

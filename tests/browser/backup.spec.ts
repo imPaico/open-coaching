@@ -61,7 +61,7 @@ test("backup completo, conferma annullabile, ripristino e copia precedente persi
   const original = await exportFile(page);
   sql(
     original,
-    "assert db.execute('PRAGMA application_id').fetchone()[0]==1330597699\nassert db.execute('PRAGMA user_version').fetchone()[0]==13",
+    "assert db.execute('PRAGMA application_id').fetchone()[0]==1330597699\nassert db.execute('PRAGMA user_version').fetchone()[0]==14",
   );
   await page
     .getByRole("button", { name: "Scarica backup precedente", exact: true })
@@ -131,7 +131,7 @@ test("rifiuta vecchi backup, versioni, schema e associazioni non validi senza mo
   const original = await exportFile(page);
   const mutations = [
     "PRAGMA application_id=1330926676",
-    "PRAGMA user_version=14",
+    "PRAGMA user_version=15",
     "DELETE FROM exercise_tags WHERE exercise_id='fedb:Barbell_Full_Squat'",
     "UPDATE exercise_tags SET tag_id='unknown' WHERE exercise_id='fedb:Barbell_Full_Squat' AND tag_id='muscle:quadriceps'",
     "UPDATE exercise_tags SET role='primary' WHERE exercise_id='fedb:Barbell_Full_Squat' AND tag_id='movement:squat'",

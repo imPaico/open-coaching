@@ -27,6 +27,7 @@ const ExerciseEditor = lazy(async () => ({
   default: (await import("./exercise-editor")).ExerciseEditor,
 }));
 const SettingsPage = lazy(() => import("./settings-page"));
+const CalendarPage = lazy(() => import("./calendar-page"));
 const BackupPage = lazy(() => import("./backup-page"));
 
 const errorText = (error: unknown) =>
@@ -342,6 +343,8 @@ export default function App() {
                 )}
               </Clients>
             )
+          ) : screen === "Calendario" ? (
+            <CalendarPage clients={data.clients ?? []} />
           ) : screen === "Abbonamenti" ? (
             <SubscriptionCatalog
               data={data}

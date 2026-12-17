@@ -150,7 +150,7 @@ for (const fault of [false, true])
       )
         throw new Error("previous archive lost");
       const now = await request("inspectBackup", await request("export"));
-      if (now.version !== 13) throw new Error("wrong current version");
+      if (now.version !== 14) throw new Error("wrong current version");
     });
     await page.unroute("**/assets/db.worker-*.js");
     await page.reload();
@@ -160,7 +160,7 @@ for (const fault of [false, true])
     expect(await request(page, "snapshot")).toEqual(current);
   });
 
-test("backup v8: anteprima non mutante, ripristino atomico e round trip v13", async ({
+test("backup v8: anteprima non mutante, ripristino atomico e round trip v14", async ({
   page,
 }, info) => {
   await bridge(page);
@@ -210,7 +210,7 @@ test("backup v8: anteprima non mutante, ripristino atomico e round trip v13", as
   const roundTrip = await page.evaluate(async () => {
     const req = (window as any).ocRequest;
     const preview = await req("inspectBackup", await req("export"));
-    if (preview.version !== 13 || preview.intensityConversion)
+    if (preview.version !== 14 || preview.intensityConversion)
       throw new Error("unexpected reconversion");
     return req("restore", preview.token);
   });

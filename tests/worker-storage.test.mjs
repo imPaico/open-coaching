@@ -218,7 +218,7 @@ test("scoped program reads preserve position, execution and client isolation acr
   }
   const bytes = await request("export");
   const preview = await request("inspectBackup", bytes);
-  assert.ok(preview.version === 13 && preview.programs === 4, "inspect");
+  assert.ok(preview.version === 14 && preview.programs === 4, "inspect");
   const afterDelete = await request("deleteProgram", ids[1]);
   assert.ok(afterDelete.programs.length === 3, "delete");
   const restored = await request("restore", preview.token);
@@ -229,7 +229,7 @@ test("scoped program reads preserve position, execution and client isolation acr
   );
   assert.ok(previous.programs === 3, "safety copy");
 });
-function fixture(version) {
+function fixture(version, customize) {
   const legacy = new sqlite3.oo1.DB();
   try {
     for (let i = 1; i <= version; i++)
@@ -356,13 +356,14 @@ function fixture(version) {
         });
       }
     }
+    customize?.(legacy);
     return sqlite3.capi.sqlite3_js_db_export(legacy.pointer);
   } finally {
     legacy.close();
   }
 }
 
-for (let version = 1; version <= 13; version++)
+for (let version = 1; version <= 14; version++)
   test(
     "restore v" +
       version +
@@ -384,7 +385,7 @@ for (let version = 1; version <= 13; version++)
         assert.equal(row.execution?.sets[0].weight, version >= 12 ? 120 : 80);
       }
       const db = current();
-      assert.equal(db.selectValue("PRAGMA user_version"), 13);
+      assert.equal(db.selectValue("PRAGMA user_version"), 14);
       assert.equal(
         db.selectValue("SELECT count(*) FROM google_settings"),
         version >= 3 ? 1 : 0,
@@ -396,7 +397,7 @@ for (let version = 1; version <= 13; version++)
     },
   );
 
-for (let version = 1; version <= 12; version++)
+for (let version = 1; version <= 13; version++)
   test(`startup migrates v${version} with an untouched previous archive`, async (t) => {
     const source = fixture(version);
     const { request, current } = startWorker(t, source);
@@ -406,9 +407,9 @@ for (let version = 1; version <= 12; version++)
     if (version >= 5)
       assert.equal(
         data.programs[0].weeks[0].sessions[0].rows[0].execution.sets[0].weight,
-        version === 12 ? 120 : 80,
+        version >= 12 ? 120 : 80,
       );
-    assert.equal(current().selectValue("PRAGMA user_version"), 13);
+    assert.equal(current().selectValue("PRAGMA user_version"), 14);
     const previous = await request("exportPrevious");
     assert.deepEqual(previous, source);
     assert.equal((await request("inspectBackup", previous)).version, version);
@@ -529,6 +530,161 @@ test("RM, body measurements and subscription terms survive client changes and ba
   assert.deepEqual(restored.clients, confirmed.clients);
   assert.deepEqual(restored.clientSubscriptions, [period]);
   assert.deepEqual(restored.subscriptionPlans, changed.subscriptionPlans);
+});
+
+test("calendar migration preserves v13 manual maximum associations through restore", async (t) => {
+  const source = fixture(13, (db) => {
+    db.exec({
+      sql: "UPDATE program_rows SET calculation_data=? WHERE id='r'",
+      bind: [JSON.stringify({ maximum_id: "exercise" })],
+    });
+  });
+  const { request } = startWorker(t, source);
+  const reference = (data) =>
+    data.programs[0].weeks[0].sessions[0].rows[0].calculation.maximum_id;
+  assert.equal(reference(await request("init")), "exercise");
+  assert.deepEqual(await request("exportPrevious"), source);
+  const preview = await request("inspectBackup", await request("export"));
+  assert.equal(preview.version, 14);
+  assert.equal(reference(await request("restore", preview.token)), "exercise");
+});
+
+test("calendar migration rolls back partial DDL when a v14 table cannot be created", async (t) => {
+  const source = fixture(13, (db) =>
+    db.exec("CREATE TABLE calendar_settings(id INTEGER PRIMARY KEY)"),
+  );
+  const { request, current } = startWorker(t, source);
+  await assert.rejects(request("init"));
+  const db = current();
+  assert.equal(db.selectValue("PRAGMA user_version"), 13);
+  assert.equal(
+    db.selectValue("SELECT count(*) FROM sqlite_master WHERE name='calendar_events'"),
+    0,
+  );
+  assert.equal(db.selectValue("SELECT count(*) FROM program_rows"), 1);
+});
+
+test("calendar mutations are atomic, coalesced and survive interruption, restore and delayed replies", async (t) => {
+  const { request, current } = startWorker(t, fixture(13));
+  await request("init");
+  const event = {
+    title: "Prova",
+    start: "2026-12-14T15:00",
+    end: "2026-12-14T16:00",
+    allDay: false,
+    clientId: "c",
+    location: "",
+    description: "",
+  };
+  const empty = { events: [], jobs: [], link: null };
+  await assert.rejects(
+    request("saveAppointment", { event: { ...event, clientId: "missing" } }),
+  );
+  current().exec(
+    "CREATE TRIGGER fail_queue BEFORE INSERT ON calendar_sync_queue BEGIN SELECT RAISE(ABORT,'fault'); END;",
+  );
+  await assert.rejects(request("saveAppointment", { event }));
+  current().exec("DROP TRIGGER fail_queue");
+  assert.deepEqual(await request("calendar"), empty);
+  const first = (await request("saveAppointment", { event })).events[0];
+  assert.equal(first.clientName, "Cliente");
+  assert.deepEqual(await request("deleteAppointment", first), empty);
+  const link = {
+    calendarId: "demo@group.calendar.google.com",
+    accountId: "1234",
+    active: true,
+  };
+  await request("linkCalendar", link);
+  const previous = (await request("saveAppointment", { event })).events[0];
+  await assert.rejects(
+    request("startCalendarSync", { ...previous, ...link, accountId: "wrong" }),
+  );
+  await request("startCalendarSync", { ...previous, ...link });
+  const second = await request("saveAppointment", {
+    event: { ...event, title: "Cambiato" },
+    previous,
+  });
+  assert.equal(second.jobs.length, 1);
+  assert.equal(second.jobs[0].attempted, previous.revision);
+  await assert.rejects(request("saveAppointment", { event, previous }));
+  const preview = await request("inspectBackup", await request("export"));
+  assert.equal(preview.appointments, 1);
+  assert.equal(preview.version, 14);
+  await request("restore", preview.token);
+  const after = await request("calendar");
+  assert.equal(after.link.active, false);
+  assert.deepEqual(after.jobs, second.jobs);
+  assert.deepEqual(after.events, second.events);
+  await assert.rejects(
+    request("startCalendarSync", { ...second.events[0], ...link }),
+  );
+  await request("linkCalendar", link);
+  const updated = await request("finishCalendarSync", {
+    ...previous,
+    ok: true,
+    etag: '"v1"',
+  });
+  assert.equal(updated.jobs.length, 1);
+  assert.equal(updated.events[0].title, "Cambiato");
+  assert.equal(updated.events[0].etag, '"v1"');
+  await request("startCalendarSync", { ...updated.events[0], ...link });
+  const deleted = await request("deleteAppointment", updated.events[0]);
+  assert.ok(deleted.events[0].deleted);
+  const ack = await request("finishCalendarSync", {
+    ...updated.events[0],
+    ok: true,
+    etag: '"v2"',
+  });
+  assert.equal(ack.events[0].etag, '"v2"');
+  assert.ok(ack.events[0].deleted);
+  await request("startCalendarSync", { ...ack.events[0], ...link });
+  assert.deepEqual(
+    await request("finishCalendarSync", {
+      ...ack.events[0],
+      ok: true,
+      etag: null,
+    }),
+    { ...empty, link },
+  );
+  await request("restore", (await request("inspectBackup", fixture(13))).token);
+  assert.deepEqual(await request("calendar"), empty);
+});
+
+test("calendar rejects malformed backup metadata and missing references before replacing data", async (t) => {
+  const { request } = startWorker(t, fixture(14));
+  await request("init");
+  const event = {
+    title: "Controllo",
+    start: "2027-01-02",
+    end: "2027-01-04",
+    allDay: true,
+    clientId: "c",
+    location: "",
+    description: "",
+  };
+  const data = await request("saveAppointment", { event });
+  const original = await request("export");
+  for (const sql of [
+    "UPDATE calendar_events SET data=json_set(data,'$.clientId','missing')",
+    "UPDATE calendar_events SET data=json_set(data,'$.end','2027-01-02')",
+    "DELETE FROM calendar_sync_queue",
+    "UPDATE calendar_sync_queue SET data=json_set(data,'$.retryAt',-1)",
+    "INSERT INTO calendar_settings VALUES(1,'{}')",
+  ]) {
+    const copy = startWorker(t, original);
+    await copy.request("init");
+    const db = copy.current();
+    db.exec(sql);
+    const bytes = sqlite3.capi.sqlite3_js_db_export(db.pointer);
+    await assert.rejects(
+      request("inspectBackup", bytes),
+      {
+        code: "BACKUP_INVALID",
+      },
+      sql,
+    );
+    assert.deepEqual(await request("calendar"), data);
+  }
 });
 
 test("massimale dalla griglia: isolamento, conferma obsoleta, rollback SQL e riuso dal profilo", async (t) => {

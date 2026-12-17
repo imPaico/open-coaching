@@ -90,6 +90,7 @@ test("Workspace endpoints are confined to the shared optional Google chunk", asy
       integrations++;
       assert.match(source, /accounts\.google\.com\/gsi\/client/);
       assert.match(source, /calendar\/v3\/colors/);
+      assert.match(source, /calendar\/v3\/calendars/);
       assert.match(source, /sheets\.googleapis\.com\/v4\/spreadsheets/);
       assert.match(source, /www\.googleapis\.com\/drive\/v3/);
       assert.match(source, /docs\.google\.com\/spreadsheets/);

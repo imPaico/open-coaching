@@ -805,7 +805,7 @@ test("regex interrompibile, regole salvabili e impostazioni accessibili su mobil
   ).toEqual([]);
 });
 
-test("migrazione v4 con rollback, clienti e regole nel backup v13", async ({
+test("migrazione v4 con rollback, clienti e regole nel backup v14", async ({
   page,
 }) => {
   const fixture = ["001", "002", "003", "004"]
@@ -849,7 +849,7 @@ test("migrazione v4 con rollback, clienti e regole nel backup v13", async ({
   const file = (await (await download).path())!;
   execFileSync("python3", [
     "-c",
-    "import sqlite3,sys,json\ndb=sqlite3.connect(sys.argv[1]);assert db.execute('pragma user_version').fetchone()[0]==13\nassert json.loads(db.execute('select data from clients').fetchone()[0])['name']=='Backup cliente'\nassert not db.execute('pragma foreign_key_check').fetchall()",
+    "import sqlite3,sys,json\ndb=sqlite3.connect(sys.argv[1]);assert db.execute('pragma user_version').fetchone()[0]==14\nassert json.loads(db.execute('select data from clients').fetchone()[0])['name']=='Backup cliente'\nassert not db.execute('pragma foreign_key_check').fetchall()",
     file,
   ]);
   await page

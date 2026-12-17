@@ -328,7 +328,7 @@ for (const width of [1487, 390]) {
     await expect(actual(page, "kg", 3)).toHaveValue("70");
     const backup = await request(page, "export");
     const preview = await request(page, "inspectBackup", backup);
-    expect(preview.version).toBe(13);
+    expect(preview.version).toBe(14);
     await request(page, "restore", preview.token);
     expect((await request(page, "snapshot")).programs[0]).toEqual(before);
   });

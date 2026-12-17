@@ -50,6 +50,12 @@ async function create(page: Page) {
   await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByLabel("Titolo programma")).toBeVisible();
 }
+async function openCalendarProgram(page: Page) {
+  await page
+    .getByRole("region", { name: "Cartelle e programmi" })
+    .getByRole("button", { name: "Calendario", exact: true })
+    .click();
+}
 async function saved(page: Page) {
   await expect(page.getByRole("status")).toContainText(
     "Salvato sul dispositivo",
@@ -252,7 +258,7 @@ test("date persistenti, settimane in ordine, offline, snapshot e validazione wor
   await context.setOffline(true);
   await page.reload();
   await openClient(page);
-  await page.getByRole("button", { name: "Calendario", exact: true }).click();
+  await openCalendarProgram(page);
   await expect(
     page.getByText("Mercoledì – 21/10/2026", { exact: true }),
   ).toBeVisible();
@@ -261,7 +267,7 @@ test("date persistenti, settimane in ordine, offline, snapshot e validazione wor
   ).toHaveValue("Stacco");
   const exported = await request(page, "export");
   const preview = await request(page, "inspectBackup", exported);
-  expect(preview.version).toBe(13);
+  expect(preview.version).toBe(14);
   await request(page, "restore", preview.token);
   expect((await request(page, "snapshot")).programs[0]).toEqual(
     await request(page, "getProgram", {
@@ -563,7 +569,7 @@ test("trascina tabella sessione 2 sul quarto giorno, giorno libero, annulla e ri
   await context.setOffline(true);
   await page.reload();
   await openClient(page);
-  await page.getByRole("button", { name: "Calendario", exact: true }).click();
+  await openCalendarProgram(page);
   await expect(session).toHaveAttribute("data-session-slot", "4");
   await expect(
     session.getByLabel("Esercizio, riga 1", { exact: true }),
@@ -588,7 +594,7 @@ test("tabella sessione legacy: trascinamento dalla seconda alla quarta posizione
   await request(page, "saveProgram", program);
   await page.reload();
   await openClient(page);
-  await page.getByRole("button", { name: "Calendario", exact: true }).click();
+  await openCalendarProgram(page);
   const second = page.locator('[data-calendar-session="legacy-session-2"]');
   const fourth = page.locator('[data-calendar-session="legacy-session-4"]');
   await second.locator(".session-select-handle").dragTo(fourth, {

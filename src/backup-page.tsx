@@ -93,7 +93,8 @@ export default function BackupPage({
     setBusy(true);
     setError("");
     try {
-      onRestored(await request("restore", restore.token));
+      const { restoreWithCalendar } = await import("./calendar-sync");
+      onRestored(await restoreWithCalendar(restore.token));
       setConfirm(false);
       setNotice(
         "Ripristino completato. Puoi scaricare la copia precedente qui sotto.",
@@ -162,7 +163,12 @@ export default function BackupPage({
                 {restore.folders} cartelle · {restore.programs} programmi
                 {" · "}
                 {restore.subscriptionPlans} piani ·{" "}
-                {restore.clientSubscriptions} abbonamenti
+                {restore.clientSubscriptions} abbonamenti ·{" "}
+                {restore.appointments} appuntamenti
+              </p>
+              <p>
+                Dopo il ripristino, conferma il collegamento in Calendario per
+                riprendere gli invii a Google.
               </p>
               {restore.intensityConversion && (
                 <p>

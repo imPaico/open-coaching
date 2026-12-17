@@ -33,9 +33,10 @@ test("avvio su Clienti, branding, nessun modulo escluso e archivio isolato", asy
     page.getByRole("heading", { name: "Clienti", exact: true }),
   ).toBeVisible();
   const navigation = page.getByRole("navigation", { name: "Sezioni" });
-  await expect(navigation.getByRole("button")).toHaveCount(5);
+  await expect(navigation.getByRole("button")).toHaveCount(6);
   for (const name of [
     "Clienti",
+    "Calendario",
     "Esercizi",
     "Abbonamenti",
     "Backup",

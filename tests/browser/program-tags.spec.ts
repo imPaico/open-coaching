@@ -268,7 +268,7 @@ test("impostazioni: gruppi, colori, tag, duplicati e snapshot storici", async ({
   await request(page, "saveProgram", duplicate);
   const bytes = await request(page, "export");
   const preview = await request(page, "inspectBackup", bytes);
-  expect(preview.version).toBe(13);
+  expect(preview.version).toBe(14);
   const beforeRestore = await request(page, "snapshot");
   await request(page, "restore", preview.token);
   expect(await request(page, "snapshot")).toEqual(beforeRestore);
