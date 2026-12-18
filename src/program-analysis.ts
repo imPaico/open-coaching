@@ -1,5 +1,6 @@
 import { classificationColor } from "./classifications.ts";
-import type { Program } from "./model.ts";
+import type { Program, ProgramRow } from "./model.ts";
+import { resolveMaximum, type Calculation } from "./intensity.ts";
 import { hasPrescription } from "./programs.ts";
 import { dayLabel, orderedSessions } from "./program-calendar.ts";
 
@@ -9,6 +10,7 @@ export const mainClasses = [
   "classification:stacco",
 ];
 export type ClassId = string | null;
+export type AnalysisMetric = "sets" | "tonnage" | "relativeVolume";
 export type AnalysisRow = {
   weekId: string;
   sessionId: string;
@@ -18,11 +20,16 @@ export type AnalysisRow = {
   exercise: string;
   exerciseId: string | null;
   sets: number;
+  reps: number | null;
+  kg?: number;
+  maximum?: number;
+  value: number;
 };
 export type Series = {
   weeks: number[];
   total: number;
   average: number;
+  incompleteWeeks?: Set<number>;
 };
 export type VolumeClass = Series & {
   id: ClassId;
@@ -31,9 +38,10 @@ export type VolumeClass = Series & {
   rows: AnalysisRow[];
 };
 export type ProgramAnalysis = {
+  metric: AnalysisMetric;
   classes: VolumeClass[];
   totals: Series;
-  incomplete: AnalysisRow[];
+  incomplete: (AnalysisRow & { reason: string })[];
 };
 
 function order(
@@ -51,15 +59,55 @@ function order(
 function emptySeries(length: number): Series {
   return { weeks: Array<number>(length).fill(0), total: 0, average: 0 };
 }
-function add(series: Series, week: number, sets: number) {
-  series.weeks[week] += sets;
-  series.total += sets;
+function add(series: Series, week: number, value: number) {
+  series.weeks[week] += value;
+  series.total += value;
   series.average = series.total / series.weeks.length;
 }
-export function analyzeProgram(program: Program): ProgramAnalysis {
+
+// All valid contributions are positive. Zero with exclusions means no usable data.
+export function reading(series: Series, at: number | "average" | "total") {
+  const value = typeof at === "number" ? series.weeks[at] : series[at];
+  const incomplete =
+    typeof at === "number"
+      ? series.incompleteWeeks?.has(at)
+      : !!series.incompleteWeeks?.size;
+  return {
+    value: value === undefined || (incomplete && !value) ? null : value,
+    partial: !!incomplete && value > 0,
+  };
+}
+
+function contribution(
+  row: ProgramRow,
+  metric: AnalysisMetric,
+  calculation: Calculation | undefined,
+  snapshot: Program["calculation"],
+) {
+  if (row.sets === null) return "Serie mancanti";
+  if (metric === "sets") return { value: row.sets };
+  if (row.reps === null) return "Ripetizioni mancanti";
+  if (calculation?.error) return calculation.error;
+  const kg = calculation?.kg;
+  if (kg === undefined)
+    return calculation?.low !== undefined
+      ? "Intervallo senza carico centrale"
+      : "Carico non disponibile";
+  const tonnage = row.sets * row.reps * kg;
+  if (metric === "tonnage") return { value: tonnage, kg };
+  const maximum = resolveMaximum(row, snapshot)?.kg;
+  if (!maximum) return "1RM non disponibile";
+  return { value: tonnage / maximum, kg, maximum };
+}
+
+export function analyzeProgram(
+  program: Program,
+  metric: AnalysisMetric = "sets",
+  calculations?: Record<string, Calculation>,
+): ProgramAnalysis {
   const classes = new Map<ClassId, VolumeClass>();
   const totals = emptySeries(program.weeks.length);
-  const incomplete: AnalysisRow[] = [];
+  const incomplete: ProgramAnalysis["incomplete"] = [];
   program.weeks.forEach((week, index) => {
     for (const session of orderedSessions(week)) {
       const day =
@@ -68,7 +116,7 @@ export function analyzeProgram(program: Program): ProgramAnalysis {
           : session.name;
       session.rows.forEach((row, i) => {
         if (!hasPrescription(row)) return;
-        const entry: AnalysisRow = {
+        const entry = {
           weekId: week.id,
           sessionId: session.id,
           day,
@@ -77,6 +125,7 @@ export function analyzeProgram(program: Program): ProgramAnalysis {
           exerciseId: row.exercise_id,
           exercise: row.exercise_name.trim() || "Senza esercizio",
           sets: row.sets ?? 0,
+          reps: row.reps,
         };
         const id = row.classification_id;
         let group = classes.get(id);
@@ -91,37 +140,67 @@ export function analyzeProgram(program: Program): ProgramAnalysis {
           };
           classes.set(id, group);
         }
-        if (row.sets === null) {
-          incomplete.push(entry);
+        const result = contribution(
+          row,
+          metric,
+          calculations?.[row.id],
+          program.calculation,
+        );
+        if (typeof result === "string") {
+          incomplete.push({ ...entry, value: 0, reason: result });
+          (group.incompleteWeeks ??= new Set()).add(index);
+          (totals.incompleteWeeks ??= new Set()).add(index);
           return;
         }
-        group.rows.push(entry);
-        add(group, index, row.sets);
-        add(totals, index, row.sets);
+        group.rows.push({ ...entry, ...result });
+        add(group, index, result.value);
+        add(totals, index, result.value);
       });
     }
   });
-  return { classes: [...classes.values()].sort(order), totals, incomplete };
+  return {
+    metric,
+    classes: [...classes.values()].sort(order),
+    totals,
+    incomplete,
+  };
 }
 
 function compareSeries(current: Series, reference: Series) {
+  function pair(at: number | "average") {
+    const a = reading(current, at);
+    const b = reading(reference, at);
+    return {
+      current: a.value,
+      reference: b.value,
+      ...(a.partial && { currentPartial: true }),
+      ...(b.partial && { referencePartial: true }),
+    };
+  }
+  const average = pair("average");
   const variation =
-    reference.average === 0
+    average.current === null ||
+    !average.reference ||
+    average.currentPartial ||
+    average.referencePartial
       ? null
-      : (current.average - reference.average) / reference.average;
+      : (average.current - average.reference) / average.reference;
   return {
-    current: current.average,
-    reference: reference.average,
+    ...average,
     variation,
     weeks: Array.from(
       { length: Math.max(current.weeks.length, reference.weeks.length) },
       (_, index) => {
-        const a = current.weeks[index] ?? null;
-        const b = reference.weeks[index] ?? null;
+        const week = pair(index);
         return {
-          current: a,
-          reference: b,
-          difference: a === null || b === null ? null : a - b,
+          ...week,
+          difference:
+            week.current === null ||
+            week.reference === null ||
+            week.currentPartial ||
+            week.referencePartial
+              ? null
+              : week.current - week.reference,
         };
       },
     ),
@@ -131,6 +210,8 @@ export function comparePrograms(
   current: ProgramAnalysis,
   reference: ProgramAnalysis,
 ) {
+  if (current.metric !== reference.metric)
+    throw new Error("Confronta blocchi con la stessa metrica");
   const a = new Map(current.classes.map((c) => [c.id, c]));
   const b = new Map(reference.classes.map((c) => [c.id, c]));
   const classes = [...new Set([...a.keys(), ...b.keys()])]

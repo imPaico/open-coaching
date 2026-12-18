@@ -4,6 +4,7 @@ import {
   analyzeProgram,
   comparePrograms,
   comparisonOptions,
+  reading,
 } from "../src/program-analysis.ts";
 import {
   newProgram,
@@ -12,6 +13,8 @@ import {
   newRow,
   copyWeek,
 } from "../src/programs.ts";
+import { clientLifts } from "../src/client-lifts.ts";
+import { calculateProgram, defaultCalculator } from "../src/intensity.ts";
 import type { ProgramRow } from "../src/model.ts";
 
 function row(
@@ -154,4 +157,130 @@ test("riferimento precedente per data e isolamento per cliente", () => {
     comparisonOptions(input, { ...current, client_id: null }).options,
     [],
   );
+});
+
+function prescribed(intensity: string, sets = 1, reps = 5) {
+  return { ...row("Squat", sets), reps, intensity };
+}
+
+function withMaxima(...weeks: ProgramRow[][]) {
+  return {
+    ...block(...weeks),
+    calculation: {
+      config: defaultCalculator(),
+      client_name: "Test",
+      captured_at: "2026-10-25T12:00:00Z",
+      maxima: [clientLifts[0].id, "variant"].map((exercise_id, i) => ({
+        exercise_id,
+        kg: i ? 150 : 200,
+        date: "2026-10-25",
+        step: 2.5,
+      })),
+    },
+  };
+}
+
+test("tonnellaggio e volume relativo per riga con massimali distinti e settimane vuote", () => {
+  const high = prescribed("120kg", 3, 6);
+  const p = withMaxima(
+    [prescribed("170kg", 1, 3), prescribed("75%", 4), high],
+    [],
+  );
+  const before = structuredClone(p);
+  const loads = calculateProgram(p);
+  const tons = analyzeProgram(p, "tonnage", loads);
+  const relative = analyzeProgram(p, "relativeVolume", loads);
+  assert.deepEqual(tons.classes[0].weeks, [5670, 0]);
+  assert.equal(tons.totals.average, 2835);
+  assert.equal(relative.totals.total, 28.35);
+  assert.deepEqual(
+    relative.classes[0].rows.map((r) => r.value),
+    [2.55, 15, 10.8],
+  );
+  assert.deepEqual(p, before);
+  high.calculation = { maximum_id: "variant" };
+  const changed = analyzeProgram(p, "relativeVolume", calculateProgram(p));
+  assert.equal(changed.classes[0].rows[2].maximum, 150);
+  assert.equal(changed.classes[0].rows[2].value, 14.4);
+  assert.equal(changed.totals.total, 2.55 + 15 + 14.4);
+});
+
+test("carichi centrali arrotondati, cap, riferimenti e denominatore della riga destinazione", () => {
+  const source = prescribed("@7");
+  const p = withMaxima([
+    source,
+    prescribed("@8 cap 111kg"),
+    prescribed("77%"),
+    {
+      ...prescribed("-10%"),
+      calculation: { reference_row_id: source.id, maximum_id: "variant" },
+    },
+    { ...prescribed("-25%"), calculation: { reference_maximum_id: "variant" } },
+  ]);
+  const loads = calculateProgram(p);
+  const relative = analyzeProgram(p, "relativeVolume", loads);
+  assert.deepEqual(
+    relative.classes[0].rows.map((r) => r.kg),
+    [157.5, 110, 155, 142.5, 112.5],
+  );
+  assert.equal(relative.classes[0].rows[3].value, (142.5 * 5) / 150);
+  assert.equal(relative.classes[0].rows[4].value, (112.5 * 5) / 200);
+  assert.equal(
+    analyzeProgram(p, "tonnage", loads).totals.total,
+    (157.5 + 110 + 155 + 142.5 + 112.5) * 5,
+  );
+});
+
+test("righe escluse distinte da settimane vuote e valori parziali", () => {
+  const p = withMaxima(
+    [
+      newRow(),
+      prescribed("80-90kg"),
+      prescribed("libero"),
+      { ...prescribed("30kg"), reps: null },
+      { ...prescribed("30kg"), sets: null },
+      { ...row("Petto", 3), intensity: "35kg", reps: 6 },
+    ],
+    [],
+    [prescribed("100kg"), prescribed("")],
+  );
+  const loads = calculateProgram(p);
+  assert.equal(analyzeProgram(p).totals.total, 8);
+  const tons = analyzeProgram(p, "tonnage", loads);
+  assert.equal(tons.incomplete.length, 5);
+  assert.deepEqual(reading(tons.totals, 0), { value: 630, partial: true });
+  const result = analyzeProgram(p, "relativeVolume", loads);
+  assert.deepEqual(
+    result.incomplete.map((r) => r.reason),
+    [
+      "Intervallo senza carico centrale",
+      "Carico non disponibile",
+      "Ripetizioni mancanti",
+      "Serie mancanti",
+      "1RM non disponibile",
+      "Carico non disponibile",
+    ],
+  );
+  assert.deepEqual(reading(result.totals, 0), { value: null, partial: false });
+  assert.deepEqual(reading(result.totals, 1), { value: 0, partial: false });
+  assert.deepEqual(reading(result.totals, 2), { value: 2.5, partial: true });
+  assert.equal(reading(result.classes[1], "average").value, null);
+  const comparison = comparePrograms(result, result);
+  assert.equal(comparison.totals.variation, null);
+  assert.equal(comparison.totals.weeks[2].difference, null);
+  assert.equal(comparison.totals.weeks[1].difference, 0);
+  assert.throws(() => comparePrograms(tons, result), /stessa metrica/);
+});
+
+test("il confronto usa la durata e il massimale del singolo blocco senza arrotondare le medie", () => {
+  const a = withMaxima([prescribed("100kg")], [], []);
+  const b = withMaxima([prescribed("100kg")]);
+  b.calculation.maxima[0].kg = 125;
+  const result = comparePrograms(
+    analyzeProgram(a, "relativeVolume", calculateProgram(a)),
+    analyzeProgram(b, "relativeVolume", calculateProgram(b)),
+  );
+  assert.equal(result.totals.variation, (2.5 / 3 - 4) / 4);
+  assert.equal(result.classes[0].weeks[0].difference, -1.5);
+  assert.equal(result.classes[0].weeks[1].difference, null);
 });

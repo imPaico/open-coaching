@@ -256,3 +256,168 @@ test("settimane numerose, colonne fisse e aggiornamento della classificazione", 
   await button(page, "Analisi blocco").click();
   await expect(panel).toHaveCount(0);
 });
+
+const metric = (page: Page, name: string) =>
+  page.getByRole("radio", { name, exact: true });
+
+test("tonnellaggio e volume relativo offline con massimale, dettaglio, incolla e cronologia", async ({
+  page,
+  context,
+}, info) => {
+  await page.goto("/");
+  await openClient(page);
+  await tab(page, "Dashboard").click();
+  await button(page, "Nuova rilevazione").click();
+  await page.getByLabel("Massimale (kg)").fill("200");
+  await button(page, "Salva").click();
+  await button(page, "Conferma e salva").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await tab(page, "Programmi").click();
+  await create(page, "Volume");
+  await startProgramDay(page);
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+    .toBe(true);
+  await context.setOffline(true);
+  await button(page, "Analisi blocco").click();
+  const panel = page.getByRole("complementary", { name: "Analisi blocco" });
+  await expect(metric(page, "Serie")).toBeChecked();
+  await metric(page, "Serie").press("ArrowRight");
+  await expect(metric(page, "Tonnellaggio")).toBeChecked();
+  await paste(
+    page,
+    "Squat\tSquat\t1\t3\t170kg\nSquat\tSquat\t4\t5\t75%\nSquat\tHigh Bar Squat\t3\t6\t120kg",
+  );
+  const squat = button(page, "Squat, Settimana 1, 5.670 kg");
+  await expect(squat).toBeVisible();
+  await squat.click();
+  await expect(panel.locator(".analysis-summary dd")).toHaveText([
+    "5.670 kg",
+    "5.670 kg",
+  ]);
+  await expect(panel.locator(".analysis-detail")).toContainText(
+    "3 × 6 × 120 kg",
+  );
+  await page.getByLabel("Reps, riga 1", { exact: true }).fill("4");
+  await expect(button(page, "Squat, Settimana 1, 5.840 kg")).toBeVisible();
+  await button(page, "Annulla modifica").click();
+  await expect(squat).toBeVisible();
+  await button(page, "Ripristina modifica").click();
+  await expect(button(page, "Squat, Settimana 1, 5.840 kg")).toBeVisible();
+  await button(page, "Annulla modifica").click();
+  await metric(page, "Volume relativo").click();
+  await expect(button(page, "Squat, Settimana 1, 28,35 eq.")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(panel.locator(".analysis-detail")).toContainText("60% 1RM");
+  await panel.locator("summary").filter({ hasText: "Squat" }).click();
+  await expect(panel.locator(".analysis-detail")).toContainText(
+    "4 × 5 × 150 kg · 75% 1RM",
+  );
+  await panel.screenshot({ path: info.outputPath("relativo.png") });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await panel.getByRole("button", { name: /Riga 2.*Squat/ }).click();
+  await expect(page.getByLabel("Sets, riga 2", { exact: true })).toBeFocused();
+  await page
+    .getByLabel("Eseguito, serie 1, kg, riga 1", { exact: true })
+    .fill("65");
+  await expect(page.getByRole("status")).toHaveText("Salvato sul dispositivo");
+  await expect(button(page, "Squat, Settimana 1, 28,35 eq.")).toBeVisible();
+});
+
+test("medie per blocchi di durata diversa, righe escluse e confronto parziale", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await openClient(page);
+  await create(page, "Prima");
+  await startProgramDay(page);
+  await paste(
+    page,
+    "Squat\tSquat\t2\t5\t100kg\nPetto\tChest Press\t2\t6\t30-40kg",
+  );
+  await button(page, "Torna alla cartella").click();
+  await create(page, "Dopo");
+  await startProgramDay(page);
+  await paste(
+    page,
+    "Squat\tSquat\t5\t5\t100kg\nPetto\tChest Press\t3\t6\t35kg\nPetto\tFly\t1\t8\tlibero",
+  );
+  await button(page, "Aggiungi settimana").click();
+  await button(page, "Analisi blocco").click();
+  await metric(page, "Tonnellaggio").click();
+  const panel = page.getByRole("complementary", { name: "Analisi blocco" });
+  await expect(panel.locator(".analysis-summary dd")).toHaveText([
+    "3.130 kg*",
+    "1.565 kg*",
+  ]);
+  await expect(button(page, "Petto, Settimana 1, 630 kg")).toHaveText("630*");
+  await expect(button(page, "Petto, Settimana 2, 0 kg")).toBeVisible();
+  await panel.screenshot({ path: info.outputPath("tonnellaggio.png") });
+  await tab(page, "Confronto").click();
+  await expect(metric(page, "Tonnellaggio")).toBeChecked();
+  await page.getByRole("combobox", { name: "Confronta con" }).click();
+  await page.getByRole("option", { name: /Prima/ }).click();
+  const averages = panel.getByRole("table", {
+    name: "Confronto medie settimanali",
+  });
+  await expect(
+    averages.getByRole("row", { name: /Squat/ }).getByRole("cell"),
+  ).toHaveText(["1.000", "1.250", "+25,0%"]);
+  await expect(
+    averages.getByRole("row", { name: /Totale/ }).getByRole("cell"),
+  ).toHaveText(["1.000*", "1.565*", "—"]);
+  await expect(panel.locator(".analysis-incomplete")).toHaveCount(2);
+  await panel.getByText("Confronto per settimana").click();
+  await expect(panel.getByRole("table", { name: "Settimana 1" })).toContainText(
+    "+1.500",
+  );
+  await expect(
+    panel
+      .getByRole("table", { name: "Settimana 2" })
+      .getByRole("row", { name: /Squat/ })
+      .getByRole("cell"),
+  ).toHaveText(["—", "0", "—"]);
+  await metric(page, "Volume relativo").click();
+  await expect(
+    averages.getByRole("row", { name: /Squat/ }).getByRole("cell"),
+  ).toHaveText(["—", "—", "—"]);
+  await tab(page, "Volume").click();
+  await expect(metric(page, "Volume relativo")).toBeChecked();
+  await panel.locator(".analysis-incomplete summary").click();
+  await panel
+    .getByRole("button", { name: /Chest Press.*1RM non disponibile/ })
+    .click();
+  await expect(page.getByLabel("Sets, riga 2", { exact: true })).toBeFocused();
+});
+
+test("metriche su mobile, focus e accessibilità dei risultati mancanti", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  await openClient(page);
+  await create(page, "Mobile");
+  await startProgramDay(page);
+  await paste(
+    page,
+    "Squat\tSquat\t4\t6\t150kg\nPetto\tChest Press\t3\t6\t35kg",
+  );
+  await button(page, "Analisi blocco").click();
+  const dialog = page.getByRole("dialog", { name: "Analisi blocco" });
+  await metric(page, "Tonnellaggio").click();
+  await button(page, "Squat, Settimana 1, 3.600 kg").click();
+  await dialog.screenshot({ path: info.outputPath("mobile-tonnellaggio.png") });
+  await metric(page, "Volume relativo").click();
+  await expect(dialog.locator(".analysis-summary dd")).toHaveText(["—", "—"]);
+  await expect(dialog.locator(".analysis-incomplete summary")).toContainText(
+    "2 righe escluse",
+  );
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await metric(page, "Volume relativo").press("Escape");
+  await expect(button(page, "Analisi blocco")).toBeFocused();
+});
