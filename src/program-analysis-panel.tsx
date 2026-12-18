@@ -34,6 +34,7 @@ import {
   type ClassId,
   type ProgramAnalysis,
 } from "./program-analysis";
+import { E1rmView, type E1rmViewState } from "./program-e1rm-view";
 import "./program-analysis.css";
 
 const format = new Intl.NumberFormat("it-IT", {
@@ -88,7 +89,7 @@ function amount(result: ReturnType<typeof reading>, metric?: AnalysisMetric) {
 }
 const key = (id: ClassId) => JSON.stringify(id);
 type Detail = { id: ClassId; weekId: string };
-type Visit = (week: string, row?: string) => void;
+type Visit = (week: string, row?: string, field?: "execution:0:weight") => void;
 type Props = {
   draft: Program;
   calculations?: Record<string, Calculation>;
@@ -97,6 +98,8 @@ type Props = {
   detail?: Detail;
   onDetail: (value?: Detail) => void;
   onVisit: Visit;
+  e1rm: E1rmViewState;
+  onE1rm: (state: E1rmViewState) => void;
   tab: string;
   onTab: (value: string) => void;
   overlay: boolean;
@@ -823,13 +826,14 @@ export default function ProgramAnalysisPanel(props: Props) {
   const { draft, tab, onTab, onClose, overlay, onVisit } = props;
   const [metric, setMetric] = useState<AnalysisMetric>("sets");
   const [enabled, setEnabled] = useState<ClassId[]>();
+  const isE1rm = tab === "e1rm";
   const calculations = metric === "sets" ? undefined : props.calculations;
   const analysis = useMemo(
     () =>
-      metric === "sets" || calculations
+      !isE1rm && (metric === "sets" || calculations)
         ? analyzeProgram(draft, metric, calculations)
         : null,
-    [draft, metric, calculations],
+    [draft, metric, calculations, isE1rm],
   );
   const close = useRef<HTMLButtonElement>(null);
   const [chosen, setChosen] = useState<string>();
@@ -858,32 +862,35 @@ export default function ProgramAnalysisPanel(props: Props) {
         <Tabs.List aria-label="Analisi del blocco">
           <Tabs.Trigger value="volume">Volume</Tabs.Trigger>
           <Tabs.Trigger value="comparison">Confronto</Tabs.Trigger>
+          <Tabs.Trigger value="e1rm">e1RM</Tabs.Trigger>
         </Tabs.List>
-        <div
-          className="analysis-metrics"
-          role="radiogroup"
-          aria-label="Metrica"
-        >
-          {(Object.keys(metrics) as AnalysisMetric[]).map((id) => (
-            <label key={id}>
-              <input
-                type="radio"
-                name="analysis-metric"
-                value={id}
-                aria-label={
-                  id === "relativeVolume"
-                    ? "Volume relativo"
-                    : metrics[id].label
-                }
-                checked={metric === id}
-                onChange={() => setMetric(id)}
-              />
-              {metrics[id].label}
-            </label>
-          ))}
-        </div>
-        <div className="analysis-body">
-          {metric === "relativeVolume" && (
+        {!isE1rm && (
+          <div
+            className="analysis-metrics"
+            role="radiogroup"
+            aria-label="Metrica"
+          >
+            {(Object.keys(metrics) as AnalysisMetric[]).map((id) => (
+              <label key={id}>
+                <input
+                  type="radio"
+                  name="analysis-metric"
+                  value={id}
+                  aria-label={
+                    id === "relativeVolume"
+                      ? "Volume relativo"
+                      : metrics[id].label
+                  }
+                  checked={metric === id}
+                  onChange={() => setMetric(id)}
+                />
+                {metrics[id].label}
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="analysis-body" key={tab}>
+          {!isE1rm && metric === "relativeVolume" && (
             <small className="analysis-definition">
               1 eq. = una ripetizione al 100% del massimale di riferimento.
             </small>
@@ -894,6 +901,15 @@ export default function ProgramAnalysisPanel(props: Props) {
           {!!analysis?.incomplete.length && (
             <small className="analysis-definition">* Dato parziale</small>
           )}
+          <Tabs.Content value="e1rm">
+            <E1rmView
+              draft={draft}
+              exercises={props.data.exercises}
+              state={props.e1rm}
+              onChange={props.onE1rm}
+              onVisit={(week, row) => onVisit(week, row, "execution:0:weight")}
+            />
+          </Tabs.Content>
           <Tabs.Content value="volume">
             {analysis ? (
               <Volume

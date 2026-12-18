@@ -39,6 +39,10 @@ Seleziona una barra o una cella per vedere le serie per seduta. Espandi gli eser
 
 In **Confronto** scegli un altro programma dello stesso cliente. Le medie includono anche le settimane vuote. La variazione percentuale è calcolata rispetto al programma scelto e mostra un trattino quando la sua media è zero. Espandi **Confronto per settimana** per leggere le differenze in serie tra settimane nella stessa posizione.
 
+In **e1RM** segui ogni esercizio mentre compili kg, ripetizioni e RPE della prima serie in **Eseguito**. Il grafico usa la stessa stima della griglia e mostra il valore migliore di ogni seduta. Se una seduta intermedia prevede quell’esercizio ma manca una stima valida, il tratto è tratteggiato. Seleziona un punto per vedere tutte le rilevazioni dell’esercizio nella seduta e scegli una riga per tornare ai kg eseguiti.
+
+Usa la classificazione per filtrare gli esercizi e la legenda per scegliere le linee. Puoi visualizzarle insieme o in grafici separati. Ogni riepilogo confronta l’ultima stima con la prima e con il massimale associato alla riga migliore dell’ultima seduta rilevata. Se più righe a pari merito hanno massimali diversi, il secondo confronto resta vuoto. Le stime non aggiornano i massimali.
+
 ### Massimali delle varianti
 
 Le classificazioni **Squat**, **Panca** e **Stacco** usano il 1RM corrispondente mostrato nell’intestazione del programma. Per esempio, con Stacco a 200 kg, Sumo Deadlift all’80% suggerisce 160 kg. Per le altre classificazioni vale prima il 1RM dell’esercizio, poi l’eventuale riferimento configurato in **Esercizi**. Il passo di arrotondamento rimane quello dell’esercizio prescritto.

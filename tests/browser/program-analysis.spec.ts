@@ -421,3 +421,142 @@ test("metriche su mobile, focus e accessibilità dei risultati mancanti", async 
   await metric(page, "Volume relativo").press("Escape");
   await expect(button(page, "Analisi blocco")).toBeFocused();
 });
+
+test("e1RM offline per esercizio, sedute mancanti, cronologia e ritorno all’Eseguito", async ({
+  page,
+  context,
+}, info) => {
+  await page.goto("/");
+  await openClient(page);
+  await tab(page, "Dashboard").click();
+  await button(page, "Nuova rilevazione").click();
+  await page.getByLabel("Massimale (kg)").fill("200");
+  await button(page, "Salva").click();
+  await button(page, "Conferma e salva").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await tab(page, "Programmi").click();
+  await create(page, "Forza · 4 settimane");
+  await startProgramDay(page);
+  const squat = "Squat\tBarbell Full Squat\t1\t1\t150kg";
+  const variant = "Squat\tHigh Bar Squat\t1\t1\t120kg";
+  await paste(
+    page,
+    [squat, squat, variant, "Panca\tBench Press\t1\t1\t80kg"].join("\n"),
+  );
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+    .toBe(true);
+  await context.setOffline(true);
+  await button(page, "Analisi blocco").click();
+  await tab(page, "e1RM").click();
+  await expect(page.getByText("Nessuna stima disponibile")).toBeVisible();
+  const field = (row: number, name = "kg") =>
+    page.getByLabel(`Eseguito, serie 1, ${name}, riga ${row}`, { exact: true });
+  async function record(row: number, weight: number) {
+    await field(row).fill(String(weight));
+    await field(row, "reps").fill("1");
+    await field(row, "RPE").fill("10");
+    await expect(
+      page.getByRole("cell", { name: `e1RM, riga ${row}`, exact: true }),
+    ).toHaveText(weight + " kg");
+  }
+  const points = page.locator(".e1rm-point");
+  const charts = page.locator(".e1rm-chart");
+  const gaps = charts.locator('line[stroke-dasharray="5 5"]');
+  const summary = page.getByRole("region", {
+    name: "Barbell Full Squat",
+    exact: true,
+  });
+  await record(1, 220);
+  await expect(points).toHaveCount(1);
+  await expect(points).toHaveAccessibleName(/Barbell Full Squat, .*220 kg/);
+  await expect(summary).toContainText("Dal primo e1RM—");
+  await expect(summary).toContainText("1RM Squat · 200 kg+20 kg (+10%)");
+  await record(2, 215);
+  await record(3, 195);
+  await record(4, 110);
+  await expect(points).toHaveCount(3);
+  await expect(charts).toHaveCount(1);
+  await expect(metric(page, "Grafico unico")).toBeChecked();
+  const select = page.getByRole("combobox", {
+    name: "Filtra per classificazione",
+  });
+  await select.click();
+  await page.getByRole("option", { name: "Squat", exact: true }).click();
+  await expect(points).toHaveCount(2);
+  await expect(page.locator(".e1rm-summary")).toHaveCount(2);
+  for (const rows of [[squat, variant], [variant], [squat, variant]]) {
+    await button(page, "Aggiungi settimana").click();
+    await startProgramDay(page);
+    await paste(page, rows.join("\n"));
+    await record(rows.length, rows.length === 1 ? 199 : 197);
+  }
+  await record(1, 225);
+  await expect(gaps).toHaveCount(1);
+  await expect(summary.locator("dd")).toHaveText([
+    "220 kg",
+    "225 kg",
+    "225 kg",
+  ]);
+  await expect(summary).toContainText("+5 kg (+2,3%)");
+  await tab(page, "Settimana 2").click();
+  await record(1, 222);
+  await expect(gaps).toHaveCount(0);
+  await button(page, "Annulla modifica").click();
+  await expect(gaps).toHaveCount(1);
+  await button(page, "Ripristina modifica").click();
+  await expect(gaps).toHaveCount(0);
+  await field(1).fill("");
+  await expect(gaps).toHaveCount(1);
+  const first = page.getByRole("button", {
+    name: /^Barbell Full Squat, .*220 kg$/,
+  });
+  await first.press("Enter");
+  const readings = page.getByRole("region", {
+    name: "Rilevazioni della seduta",
+  });
+  await expect(readings).toBeFocused();
+  await expect(readings.getByRole("button")).toHaveCount(2);
+  await expect(readings.getByText("Migliore")).toHaveCount(1);
+  await expect(readings).toContainText("215 kg × 1 · RPE 10");
+  const panel = page.getByRole("complementary", { name: "Analisi blocco" });
+  await panel.screenshot({ path: info.outputPath("e1rm.png") });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await readings.getByRole("button", { name: /Riga 2/ }).press("Enter");
+  await expect(field(2)).toBeFocused();
+  await expect(field(2)).toHaveValue("215");
+  await metric(page, "Grafici separati").click();
+  await expect(charts).toHaveCount(2);
+  await expect(gaps).toHaveCount(1);
+  await button(page, "High Bar Squat").click();
+  await select.click();
+  await page.getByRole("option", { name: "Tutte le classificazioni" }).click();
+  await expect(charts).toHaveCount(2);
+  await tab(page, "Volume").click();
+  await expect(metric(page, "Serie")).toBeChecked();
+  await tab(page, "e1RM").click();
+  await expect(button(page, "High Bar Squat")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(summary.locator("dd")).toHaveText([
+    "220 kg",
+    "225 kg",
+    "225 kg",
+  ]);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const dialog = page.getByRole("dialog", { name: "Analisi blocco" });
+  await expect(dialog).toBeVisible();
+  await expect(metric(page, "Grafici separati")).toBeChecked();
+  await metric(page, "Grafico unico").click();
+  const last = page.getByRole("button", {
+    name: /^Barbell Full Squat, .*225 kg$/,
+  });
+  await last.click();
+  await expect(readings).toContainText("225 kg");
+  await dialog.screenshot({ path: info.outputPath("e1rm-mobile.png") });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await readings.getByRole("button", { name: /Riga 1/ }).click();
+  await expect(field(1)).toBeFocused();
+  await expect(field(1)).toHaveValue("225");
+});
