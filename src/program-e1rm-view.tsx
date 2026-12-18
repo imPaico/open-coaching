@@ -28,7 +28,6 @@ import {
 } from "./program-e1rm";
 
 export type E1rmViewState = {
-  separate?: boolean;
   filter?: string;
   visibility?: Record<string, boolean>;
   selected?: { exercise: string; session: string };
@@ -52,17 +51,17 @@ const colors = [
 type Trend = ExerciseTrend & { color: string };
 
 function TrendChart({
-  trends,
+  trend,
   labels,
   selected,
   onSelect,
 }: {
-  trends: Trend[];
+  trend: Trend;
   labels: string[];
   selected: E1rmViewState["selected"];
   onSelect: (trend: Trend, point: EstimatePoint) => void;
 }) {
-  const values = trends.flatMap((t) => t.points.map((p) => p.kg));
+  const values = trend.points.map((p) => p.kg);
   const domain = adaptiveChartDomain([
     Math.min(...values),
     Math.max(...values),
@@ -70,7 +69,7 @@ function TrendChart({
   const ticks = labels.map((_, i) => i);
   return (
     <div className="analysis-chart e1rm-chart">
-      <div style={{ minWidth: Math.max(240, labels.length * 38) }}>
+      <div style={{ minWidth: Math.max(240, 70 + (labels.length - 1) * 22) }}>
         <ResponsiveContainer width="100%" height={206}>
           <LineChart
             accessibilityLayer={false}
@@ -98,81 +97,78 @@ function TrendChart({
               axisLine={false}
               tickLine={false}
             />
-            {trends.map((trend) => (
-              <Line
-                key={trend.id}
-                data={trend.points}
-                dataKey="kg"
-                name={trend.name}
-                stroke={trend.color}
-                activeDot={false}
-                isAnimationActive={false}
-                shape={({ points = [] }: LineDrawShapeProps) => (
-                  <g stroke={trend.color} strokeWidth={2.5}>
-                    {points.map((to, i) => {
-                      // Recharts may still be drawing the previous data during undo.
-                      const from = points[i - 1];
-                      if (
-                        !from ||
-                        from.x == null ||
-                        from.y == null ||
-                        to.x == null ||
-                        to.y == null
-                      )
-                        return null;
-                      return (
-                        <line
-                          key={i}
-                          x1={from.x}
-                          y1={from.y}
-                          x2={to.x}
-                          y2={to.y}
-                          strokeDasharray={
-                            (to as LinePointItem).payload.gapBefore
-                              ? "5 5"
-                              : undefined
-                          }
-                        />
-                      );
-                    })}
-                  </g>
-                )}
-                dot={({ cx, cy, payload }) => {
-                  const point: EstimatePoint = payload;
-                  const label = `${trend.name}, ${point.label}, ${format(point.kg)} kg`;
-                  const active =
-                    selected?.exercise === trend.id &&
-                    selected.session === point.sessionId;
-                  return (
-                    <g
-                      key={point.sessionId}
-                      role="button"
-                      className="e1rm-point"
-                      tabIndex={0}
-                      aria-label={label}
-                      aria-pressed={active}
-                      transform={`translate(${cx} ${cy})`}
-                      onClick={() => onSelect(trend, point)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          onSelect(trend, point);
+            <Line
+              data={trend.points}
+              dataKey="kg"
+              name={trend.name}
+              stroke={trend.color}
+              activeDot={false}
+              isAnimationActive={false}
+              shape={({ points = [] }: LineDrawShapeProps) => (
+                <g stroke={trend.color} strokeWidth={2.5}>
+                  {points.map((to, i) => {
+                    // Recharts may still be drawing the previous data during undo.
+                    const from = points[i - 1];
+                    if (
+                      !from ||
+                      from.x == null ||
+                      from.y == null ||
+                      to.x == null ||
+                      to.y == null
+                    )
+                      return null;
+                    return (
+                      <line
+                        key={i}
+                        x1={from.x}
+                        y1={from.y}
+                        x2={to.x}
+                        y2={to.y}
+                        strokeDasharray={
+                          (to as LinePointItem).payload.gapBefore
+                            ? "5 5"
+                            : undefined
                         }
-                      }}
-                    >
-                      <title>{label}</title>
-                      <circle r={12} fill="transparent" />
-                      <circle
-                        r={active ? 6 : 4}
-                        fill={active ? trend.color : "white"}
-                        stroke={trend.color}
-                        strokeWidth={2.5}
                       />
-                    </g>
-                  );
-                }}
-              />
-            ))}
+                    );
+                  })}
+                </g>
+              )}
+              dot={({ cx, cy, payload }) => {
+                const point: EstimatePoint = payload;
+                const label = `${trend.name}, ${point.label}, ${format(point.kg)} kg`;
+                const active =
+                  selected?.exercise === trend.id &&
+                  selected.session === point.sessionId;
+                return (
+                  <g
+                    key={point.sessionId}
+                    role="button"
+                    className="e1rm-point"
+                    tabIndex={0}
+                    aria-label={label}
+                    aria-pressed={active}
+                    transform={`translate(${cx} ${cy})`}
+                    onClick={() => onSelect(trend, point)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelect(trend, point);
+                      }
+                    }}
+                  >
+                    <title>{label}</title>
+                    <circle r={12} fill="transparent" />
+                    <circle
+                      r={active ? 6 : 4}
+                      fill={active ? trend.color : "white"}
+                      stroke={trend.color}
+                      strokeWidth={2.5}
+                    />
+                  </g>
+                );
+              }}
+            />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -197,11 +193,7 @@ function Summary({
   const delta = (value: typeof change) =>
     value ? `${signed(value.kg)} kg (${signed(value.percent)}%)` : "—";
   return (
-    <section className="e1rm-summary" aria-label={trend.name}>
-      <h3>
-        <span className="analysis-dot" style={{ background: trend.color }} />
-        {trend.name}
-      </h3>
+    <>
       <dl className="analysis-summary">
         <div>
           <dt>Primo</dt>
@@ -216,11 +208,11 @@ function Summary({
           <dd>{format(last.kg)} kg</dd>
         </div>
       </dl>
-      <div>
+      <div className="e1rm-delta">
         <span>Dal primo e1RM</span>
         <strong>{delta(change)}</strong>
       </div>
-      <div>
+      <div className="e1rm-delta">
         <span>
           {reference
             ? `1RM ${name} · ${reference.kg.toLocaleString("it-IT")} kg`
@@ -230,7 +222,7 @@ function Summary({
         </span>
         <strong>{delta(fromMaximum)}</strong>
       </div>
-    </section>
+    </>
   );
 }
 
@@ -282,33 +274,8 @@ export function E1rmView({
       detail.current?.focus({ preventScroll: false }),
     );
   }
-  const chart = (lines: Trend[]) => (
-    <TrendChart
-      trends={lines}
-      labels={labels}
-      selected={state.selected}
-      onSelect={select}
-    />
-  );
   return (
     <>
-      <div
-        className="analysis-metrics e1rm-mode"
-        role="radiogroup"
-        aria-label="Visualizzazione e1RM"
-      >
-        {[false, true].map((separate) => (
-          <label key={String(separate)}>
-            <input
-              type="radio"
-              name="e1rm-layout"
-              checked={!!state.separate === separate}
-              onChange={() => onChange({ ...state, separate })}
-            />
-            {separate ? "Grafici separati" : "Grafico unico"}
-          </label>
-        ))}
-      </div>
       <Select
         value={filter}
         onValueChange={(filter) => onChange({ ...state, filter })}
@@ -331,7 +298,7 @@ export function E1rmView({
       <div
         className="analysis-legend"
         role="group"
-        aria-label="Esercizi nel grafico"
+        aria-label="Esercizi da mostrare"
       >
         {options.map((t, i) => (
           <button
@@ -359,62 +326,67 @@ export function E1rmView({
               Il tratteggio indica una seduta senza stima.
             </small>
           )}
-          {state.separate
-            ? visible.map((t) => (
-                <div key={t.id} className="e1rm-individual">
-                  <strong>
-                    <span
-                      className="analysis-dot"
-                      style={{ background: t.color }}
-                    />
-                    {t.name}
-                  </strong>
-                  {chart([t])}
-                </div>
-              ))
-            : chart(visible)}
-          {selected && point ? (
-            <div
-              className="analysis-detail e1rm-detail"
-              tabIndex={-1}
-              ref={detail}
-              role="region"
-              aria-label="Rilevazioni della seduta"
-            >
-              <h3>{selected.name}</h3>
-              <small>{point.label} · Prima serie eseguita</small>
-              {point.readings.map(({ row, number, kg }) => {
-                const set = row.execution!.sets[0];
-                return (
-                  <button
-                    key={row.id}
-                    className="analysis-entry"
-                    data-best={kg === point.kg}
-                    onClick={() => onVisit(point.weekId, row.id)}
-                  >
-                    <span>
-                      Riga {number} · {row.exercise_name}
-                      <small>
-                        {set.weight?.toLocaleString("it-IT")} kg × {set.reps} ·
-                        RPE {set.rpe?.toLocaleString("it-IT")}
-                      </small>
-                    </span>
-                    <strong>
-                      {format(kg)} kg
-                      {kg === point.kg && <small>Migliore</small>}
-                    </strong>
-                    <ChevronRight aria-hidden="true" size={16} />
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
+          {!point && (
             <small>
               Seleziona un punto per vedere le rilevazioni della seduta.
             </small>
           )}
-          {visible.map((t) => (
-            <Summary key={t.id} trend={t} exercises={exercises} />
+          {visible.map((trend) => (
+            <section
+              key={trend.id}
+              className="e1rm-summary"
+              aria-label={trend.name}
+            >
+              <h3>
+                <span
+                  className="analysis-dot"
+                  style={{ background: trend.color }}
+                />
+                {trend.name}
+              </h3>
+              <TrendChart
+                trend={trend}
+                labels={labels}
+                selected={state.selected}
+                onSelect={select}
+              />
+              <Summary trend={trend} exercises={exercises} />
+              {selected === trend && point && (
+                <div
+                  className="analysis-detail e1rm-detail"
+                  tabIndex={-1}
+                  ref={detail}
+                  role="region"
+                  aria-label="Rilevazioni della seduta"
+                >
+                  <small>{point.label} · Prima serie eseguita</small>
+                  {point.readings.map(({ row, number, kg }) => {
+                    const set = row.execution!.sets[0];
+                    return (
+                      <button
+                        key={row.id}
+                        className="analysis-entry"
+                        data-best={kg === point.kg}
+                        onClick={() => onVisit(point.weekId, row.id)}
+                      >
+                        <span>
+                          Riga {number} · {row.exercise_name}
+                          <small>
+                            {set.weight?.toLocaleString("it-IT")} kg ×{" "}
+                            {set.reps} · RPE {set.rpe?.toLocaleString("it-IT")}
+                          </small>
+                        </span>
+                        <strong>
+                          {format(kg)} kg
+                          {kg === point.kg && <small>Migliore</small>}
+                        </strong>
+                        <ChevronRight aria-hidden="true" size={16} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           ))}
         </>
       )}

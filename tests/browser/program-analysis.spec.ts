@@ -476,8 +476,17 @@ test("e1RM offline per esercizio, sedute mancanti, cronologia e ritorno all’Es
   await record(3, 195);
   await record(4, 110);
   await expect(points).toHaveCount(3);
-  await expect(charts).toHaveCount(1);
-  await expect(metric(page, "Grafico unico")).toBeChecked();
+  await expect(charts).toHaveCount(3);
+  await expect(metric(page, "Grafico unico")).toHaveCount(0);
+  await expect(metric(page, "Grafici separati")).toHaveCount(0);
+  await expect(summary.locator(".e1rm-point")).toHaveCount(1);
+  const highBar = page.getByRole("region", {
+    name: "High Bar Squat",
+    exact: true,
+  });
+  await expect(highBar.locator(".e1rm-point")).toHaveAccessibleName(
+    /High Bar Squat, .*195 kg/,
+  );
   const select = page.getByRole("combobox", {
     name: "Filtra per classificazione",
   });
@@ -485,6 +494,7 @@ test("e1RM offline per esercizio, sedute mancanti, cronologia e ritorno all’Es
   await page.getByRole("option", { name: "Squat", exact: true }).click();
   await expect(points).toHaveCount(2);
   await expect(page.locator(".e1rm-summary")).toHaveCount(2);
+  await expect(charts).toHaveCount(2);
   for (const rows of [[squat, variant], [variant], [squat, variant]]) {
     await button(page, "Aggiungi settimana").click();
     await startProgramDay(page);
@@ -516,6 +526,9 @@ test("e1RM offline per esercizio, sedute mancanti, cronologia e ritorno all’Es
     name: "Rilevazioni della seduta",
   });
   await expect(readings).toBeFocused();
+  await expect(
+    summary.getByRole("region", { name: "Rilevazioni della seduta" }),
+  ).toBeVisible();
   await expect(readings.getByRole("button")).toHaveCount(2);
   await expect(readings.getByText("Migliore")).toHaveCount(1);
   await expect(readings).toContainText("215 kg × 1 · RPE 10");
@@ -525,7 +538,8 @@ test("e1RM offline per esercizio, sedute mancanti, cronologia e ritorno all’Es
   await readings.getByRole("button", { name: /Riga 2/ }).press("Enter");
   await expect(field(2)).toBeFocused();
   await expect(field(2)).toHaveValue("215");
-  await metric(page, "Grafici separati").click();
+  await expect(summary.locator(".e1rm-point")).toHaveCount(2);
+  await expect(highBar.locator(".e1rm-point")).toHaveCount(4);
   await expect(charts).toHaveCount(2);
   await expect(gaps).toHaveCount(1);
   await button(page, "High Bar Squat").click();
@@ -547,8 +561,9 @@ test("e1RM offline per esercizio, sedute mancanti, cronologia e ritorno all’Es
   await page.setViewportSize({ width: 360, height: 800 });
   const dialog = page.getByRole("dialog", { name: "Analisi blocco" });
   await expect(dialog).toBeVisible();
-  await expect(metric(page, "Grafici separati")).toBeChecked();
-  await metric(page, "Grafico unico").click();
+  await expect(charts).toHaveCount(2);
+  await expect(summary.locator(".e1rm-chart")).toHaveCount(1);
+  await expect(highBar).toHaveCount(0);
   const last = page.getByRole("button", {
     name: /^Barbell Full Squat, .*225 kg$/,
   });
