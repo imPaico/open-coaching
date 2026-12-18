@@ -874,7 +874,10 @@ html:has(.program-editor) {
 .program-sheets {
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  gap: 20px;
+}
+.program-sheets:has(> .analysis-panel) {
+  --analysis-offset: calc(var(--analysis-width) + clamp(16px, 2vw, 36px) + 10px);
 }
 .week-panel {
   min-width: 0;
@@ -883,6 +886,7 @@ html:has(.program-editor) {
 }
 .week-content {
   min-width: 0;
+  flex: 1;
 }
 .program-session {
   margin-bottom: 28px;
@@ -1238,7 +1242,7 @@ html:has(.program-editor) {
   z-index: 20;
   bottom: 0;
   left: var(--navigation-width);
-  right: 0;
+  right: var(--analysis-offset, 0px);
   height: var(--week-bar-height);
   border-top: 1px solid var(--border);
   background: var(--background);
@@ -3624,4 +3628,43 @@ html:has(.program-editor) {
   cursor: pointer;
   padding: 9px;
   border-radius: 6px;
+}
+
+.program-heading .analysis-toggle {
+  width: auto;
+  padding-inline: 12px;
+}
+.sheet-table tr[data-analysis-match] td[data-selected="false"] {
+  background: #ebf4ff;
+}
+@media (max-width: 1030px), (min-width: 1140px) and (max-width: 1230px) {
+  .program-heading .analysis-toggle {
+    width: 40px;
+    padding: 0;
+  }
+  .analysis-toggle span {
+    display: none;
+  }
+  .program-heading .save-status {
+    gap: 4px;
+  }
+}
+@media (min-width: 701px) and (max-width: 880px) {
+  .program-heading .program-reference-maxima {
+    margin-inline: 0;
+  }
+  .program-heading .program-reference-maxima dl {
+    gap: 6px;
+  }
+  .program-heading .program-reference-lift + .program-reference-lift {
+    padding-left: 6px;
+  }
+}
+@media (max-width: 700px) {
+  .program-heading .save-status {
+    margin-left: auto;
+  }
+  .program-heading .program-history-actions {
+    margin-left: 0;
+  }
 }
