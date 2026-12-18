@@ -1,3 +1,4 @@
+import type { E1rmViewState } from "./program-e1rm-view";
 import { MaximumDialog } from "./maximum-dialog";
 import type { Client } from "./intensity";
 import { withMaximum } from "./program-maximum";
@@ -276,6 +277,7 @@ function BlockEditor({
   const editor = useRef<HTMLDivElement>(null);
   const analysisTrigger = useRef<HTMLButtonElement>(null);
   const [workspace, setWorkspace] = useState<number>();
+  const [e1rm, setE1rm] = useState<E1rmViewState>({});
   const [detail, setDetail] = useState<{ id: string | null; weekId: string }>();
   useLayoutEffect(() => {
     if (!panel.open) return;
@@ -294,7 +296,11 @@ function BlockEditor({
     updatePanel({ open: false });
     requestAnimationFrame(() => analysisTrigger.current?.focus());
   }
-  function visitWeek(id: string, rowId?: string) {
+  function visitWeek(
+    id: string,
+    rowId?: string,
+    field: "sets" | "execution:0:weight" = "sets",
+  ) {
     setWeekId(id);
     if (overlay) updatePanel({ open: false });
     requestAnimationFrame(() => {
@@ -306,7 +312,7 @@ function BlockEditor({
         return;
       }
       const input = editor.current?.querySelector<HTMLElement>(
-        `[data-history-field="row:${CSS.escape(rowId)}:sets"]`,
+        `[data-history-field="row:${CSS.escape(rowId)}:${field}"]`,
       );
       if (!input) return;
       input.focus({ preventScroll: true });
@@ -1628,6 +1634,8 @@ function BlockEditor({
               weekId={week.id}
               detail={detail}
               onDetail={setDetail}
+              e1rm={e1rm}
+              onE1rm={setE1rm}
               tab={panel.tab}
               onTab={(tab) => updatePanel({ tab })}
               onVisit={visitWeek}
