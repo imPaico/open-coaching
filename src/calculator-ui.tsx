@@ -9,14 +9,18 @@ import {
 } from "./intensity";
 import type { Program, ProgramRow } from "./model";
 
-export function useCalculations(program: Program) {
-  const key = useMemo(() => programFingerprint(program), [program]);
+export function useCalculations(program: Program, enabled = true) {
+  const key = useMemo(
+    () => (enabled ? programFingerprint(program) : ""),
+    [program, enabled],
+  );
   const [value, setValue] = useState<{
     key: string;
     data: Record<string, Calculation>;
   }>({ key: "", data: {} });
 
   useEffect(() => {
+    if (!key) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       void calculateAsync(program, controller.signal)
@@ -40,7 +44,10 @@ export function useCalculations(program: Program) {
       controller.abort();
     };
   }, [key]);
-  return { calculations: value.key === key ? value.data : {} };
+  return {
+    calculations: value.key === key ? value.data : {},
+    pending: enabled && value.key !== key,
+  };
 }
 export function IntensityResult({
   row,

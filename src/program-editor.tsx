@@ -187,7 +187,7 @@ function BlockEditor({
     canUndo,
     canRedo,
   } = useProgramSave(program, onSaved);
-  const { calculations } = useCalculations(draft);
+  const { calculations, pending: calculating } = useCalculations(draft);
   const [weekId, setWeekId] = useState(program.weeks[0].id);
   const pendingCopyFocus = useRef<string | null>(null);
   const pendingHistoryFocus = useRef<HistoryContext | null>(null);
@@ -1623,6 +1623,7 @@ function BlockEditor({
           <Suspense fallback={<p role="status">Apertura analisi…</p>}>
             <ProgramAnalysisPanel
               draft={draft}
+              calculations={calculating ? undefined : calculations}
               data={data}
               weekId={week.id}
               detail={detail}
