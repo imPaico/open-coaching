@@ -31,6 +31,14 @@ Apri [http://127.0.0.1:4181/](http://127.0.0.1:4181/) in un browser aggiornato, 
 
 Il catalogo **Esercizi** parte da 876 voci e permette di aggiungerne altre. In **Impostazioni** puoi modificare classificazioni, tag, regole di intensità e passi di carico. Ogni programma conserva i propri riferimenti di calcolo. Per applicare nuovi valori a una scheda esistente, apri il menu della scheda e scegli **Aggiorna dati di calcolo**.
 
+### Intensità relativa tra settimane
+
+Per prescrivere l’8% in meno, scrivi `-8%` in **Intensità**. Scegli un massimale in alto oppure seleziona la cella Intensità di un’altra riga del programma. Puoi cambiare settimana dai tab in basso. Controlla l’anteprima e conferma con ✓. Torni alla cella iniziale anche se annulli con × o Esc.
+
+Il riferimento segue il carico suggerito della riga scelta. Con 160 kg e un passo di 2,5 kg, `-8%` dà 147,5 kg. Per una prescrizione RPE conta il carico centrale. Sono escluse le righe prive di un singolo carico di riferimento e quelle che creerebbero un ciclo.
+
+Duplicando la settimana 2 nella 3, un riferimento al lunedì della settimana 1 passa al lunedì della settimana 2. Il programma cerca lo stesso esercizio anche se cambia riga e usa classificazione e ruolo per distinguere i doppioni. Se manca una corrispondenza univoca, la copia conserva la percentuale. Usa l’icona di collegamento accanto a **Riferimento mancante** per scegliere la nuova riga.
+
 ### Massimali delle varianti
 
 Le classificazioni **Squat**, **Panca** e **Stacco** usano il 1RM corrispondente mostrato nell’intestazione del programma. Per esempio, con Stacco a 200 kg, Sumo Deadlift all’80% suggerisce 160 kg. Per le altre classificazioni vale prima il 1RM dell’esercizio, poi l’eventuale riferimento configurato in **Esercizi**. Il passo di arrotondamento rimane quello dell’esercizio prescritto.

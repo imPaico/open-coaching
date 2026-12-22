@@ -6,7 +6,7 @@ import {
   calculateRow,
   defaultCalculator,
   relativePercent,
-  canReference,
+  dependentRows,
   validateProgramCalculation,
   programFingerprint,
 } from "../src/intensity.ts";
@@ -17,6 +17,7 @@ import {
   copyWeek,
   copyProgram,
   reconcileLoadReferences,
+  reconcileProgramReferences,
   moveProgramRow,
   pasteCells,
   fillCells,
@@ -134,11 +135,11 @@ test("missing, not chosen, foreign and circular references fail explicitly and c
   );
   s.rows[1].calculation!.reference_row_id = "missing";
   assert.equal(calculateProgram(p).b.error, "Riferimento mancante");
-  assert.throws(() => validateProgramCalculation(p), /questa sessione/);
+  assert.throws(() => validateProgramCalculation(p), /questo programma/);
   s.rows[1].calculation!.reference_row_id = "a";
   s.rows[0].intensity = "-10%";
   s.rows[0].calculation!.reference_row_id = "c";
-  assert.equal(canReference(s.rows, "a", "c"), false);
+  assert.equal(dependentRows(s.rows, "a").has("c"), true);
   assert.throws(() => validateProgramCalculation(p), /circolare/);
   assert.equal(calculateProgram(p).a.error, "Riferimento circolare");
   s.rows[0].calculation!.reference_row_id = "a";
@@ -185,8 +186,8 @@ test("copy, removal and cross-session moves preserve or disconnect stable IDs at
     { sessionId: "s", rowId: "b" },
     { sessionId: "s2", beforeRowId: null },
   );
-  assert.equal(next.sessions[0].rows[1].calculation?.reference_row_id, null);
-  assert.equal(next.sessions[1].rows[0].calculation?.reference_row_id, null);
+  assert.equal(next.sessions[0].rows[1].calculation?.reference_row_id, "b");
+  assert.equal(next.sessions[1].rows[0].calculation?.reference_row_id, "a");
   assert.equal(JSON.stringify(p), before);
   const reordered = moveProgramRow(
     w,
@@ -249,7 +250,7 @@ test("XLSX uses protected numeric formulas and chained F-cell references with fr
   assert.doesNotMatch(JSON.stringify(technical.model), /top_weight/);
 });
 
-test("XLSX never resolves a foreign-session reference even when its row has a technical cell", async () => {
+test("XLSX resolves forward references across sessions and rejects foreign program IDs", async () => {
   const p = fixture();
   const s = p.weeks[0].sessions[0];
   const source = s.rows.shift()!;
@@ -259,7 +260,12 @@ test("XLSX never resolves a foreign-session reference even when its row has a te
     rows: [source],
   });
   const calculations = calculateProgram(p);
-  assert.equal(calculations.b.error, "Riferimento mancante");
+  assert.equal(calculations.b.kg, 90);
+  const linked = await exportedCalculations(p);
+  assert.match(linked.getCell("F1").formula, /\$F\$3/);
+  assert.equal(linked.getCell("F1").result, 90);
+  p.weeks[0].sessions.pop();
+  assert.throws(() => validateProgramCalculation(p), /questo programma/);
   const technical = await exportedCalculations(p);
   assert.equal(technical.getCell("F1").value, "Riferimento mancante");
   assert.equal(technical.getCell("F1").formula, undefined);
@@ -361,4 +367,117 @@ test("XLSX uses frozen maximum values and native formulas, with explicit missing
     (await exportedCalculations(p)).getCell("F2").value,
     "Carico di riferimento non disponibile",
   );
+});
+
+function weeksFixture() {
+  const p = fixture();
+  p.calculation.maxima[0].step = 2.5;
+  p.weeks = [
+    {
+      id: "w1",
+      name: "Prima",
+      sessions: [
+        { id: "s1", name: "A", day_index: 0, rows: [row("a", "160kg")] },
+      ],
+    },
+    {
+      id: "w2",
+      name: "Seconda",
+      sessions: [
+        {
+          id: "s2",
+          name: "B",
+          day_index: 0,
+          rows: [
+            { ...row("bench", "80kg"), exercise_id: "bench" },
+            row("b", "170kg"),
+          ],
+        },
+        {
+          id: "s3",
+          name: "C",
+          day_index: 4,
+          rows: [row("c", "-8%", "a"), row("d", "-10%", "b")],
+        },
+      ],
+    },
+  ];
+  return p;
+}
+test("riferimenti tra settimane, ricalcolo, copia completa, cicli e formule XLSX", async () => {
+  const p = weeksFixture();
+  validateProgramCalculation(p);
+  assert.equal(calculateProgram(p).c.kg, 147.5);
+  const technical = await exportedCalculations(p);
+  assert.match(technical.getCell("F4").formula, /\$F\$1/);
+  assert.equal(technical.getCell("F4").result, 147.5);
+  const copy = copyProgram(p);
+  const source = copy.weeks[0].sessions[0].rows[0];
+  const target = copy.weeks[1].sessions[1].rows[0];
+  assert.notEqual(source.id, "a");
+  assert.equal(target.calculation?.reference_row_id, source.id);
+  source.intensity = "170kg";
+  assert.equal(calculateProgram(copy)[target.id].kg, 157.5);
+  assert.equal(calculateProgram(p).c.kg, 147.5);
+  source.intensity = "-5%";
+  source.calculation = { reference_row_id: target.id };
+  assert.throws(() => validateProgramCalculation(copy), /circolare/);
+  assert.equal(
+    calculateProgram(copy)[target.id].error,
+    "Riferimento circolare",
+  );
+});
+test("la duplicazione avanza per giorno ed esercizio, rimappa i legami interni e preserva gli originali", () => {
+  const p = weeksFixture();
+  const w = p.weeks[1],
+    copy = copyWeek(w, p.weeks);
+  p.weeks.push(copy);
+  validateProgramCalculation(p);
+  const [c, d] = copy.sessions[1].rows;
+  assert.equal(c.calculation?.reference_row_id, "b");
+  assert.equal(calculateProgram(p)[c.id].kg, 157.5);
+  assert.equal(d.calculation?.reference_row_id, copy.sessions[0].rows[1].id);
+  assert.equal(w.sessions[1].rows[0].calculation?.reference_row_id, "a");
+  assert.equal(
+    copySession(w.sessions[1]).rows[0].calculation?.reference_row_id,
+    "a",
+  );
+});
+test("ruolo e classificazione risolvono i doppioni, nessuna scelta arbitraria se manca la serie", () => {
+  const p = weeksFixture(),
+    w = p.weeks[1];
+  const previous = p.weeks[0].sessions[0].rows[0];
+  const day = w.sessions[0];
+  const duplicate = () => copyWeek(w, p.weeks).sessions[1].rows[0];
+  day.rows.push(row("other", "180kg"));
+  assert.equal(duplicate().calculation?.reference_row_id, null);
+  previous.classification_id = day.rows[1].classification_id = "main";
+  assert.equal(duplicate().calculation?.reference_row_id, "b");
+  day.rows[2].classification_id = "main";
+  previous.role_tag = day.rows[2].role_tag = {
+    id: "tag",
+    name: "Primary",
+    number: 1,
+  };
+  assert.equal(duplicate().calculation?.reference_row_id, "other");
+  day.day_index = 2;
+  assert.equal(duplicate().calculation?.reference_row_id, null);
+  assert.equal(duplicate().intensity, "-8%");
+  day.day_index = 0;
+  previous.exercise_id = null;
+  previous.exercise_name = "Squat pausa";
+  day.rows[1].exercise_id = null;
+  day.rows[1].exercise_name = " squat PAUSA ";
+  assert.equal(duplicate().calculation?.reference_row_id, "b");
+});
+
+test("l'eliminazione di una settimana scollega solo le sorgenti rimosse e consente di annullare", () => {
+  const p = weeksFixture();
+  const next = reconcileProgramReferences({ ...p, weeks: p.weeks.slice(1) });
+  const [target, internal] = next.weeks[0].sessions[1].rows;
+  assert.equal(target.calculation?.reference_row_id, null);
+  assert.equal(internal.calculation?.reference_row_id, "b");
+  assert.equal(calculateProgram(next).c.error, "Riferimento mancante");
+  validateProgramCalculation(next);
+  assert.equal(calculateProgram(p).c.kg, 147.5);
 });
