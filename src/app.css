@@ -2921,7 +2921,13 @@ html:has(.program-editor) {
   outline-offset: 2px;
 }
 .reference-candidate {
-  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: calc(100% - 4px);
+  overflow-wrap: anywhere;
   min-width: 84px;
   min-height: 44px;
   margin: 2px;
@@ -2975,8 +2981,44 @@ html:has(.program-editor) {
   color: #23634b;
   background: #dcece2;
 }
-.reference-preview {
+.reference-picker-status:has(.reference-source) {
+  width: 340px;
+}
+.reference-details {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reference-source,
+.reference-origin {
+  display: block;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.program-editor:has(.reference-away) .week-panel {
+  padding-bottom: 180px;
+}
+.program-editor:has(.reference-away) .reference-candidate {
+  scroll-margin-bottom: 160px;
+}
+.program-editor .reference-away {
+  position: fixed;
+  bottom: calc(var(--week-bar-height) + 8px);
+  z-index: 45;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 420px;
+  max-height: min(160px, 42dvh);
+  flex-wrap: wrap;
+  background: var(--background);
+}
+.reference-origin {
+  flex-basis: 100%;
+  font-weight: 600;
+  color: var(--primary);
+}
+.reference-preview {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }

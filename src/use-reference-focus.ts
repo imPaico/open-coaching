@@ -2,29 +2,23 @@ import { useLayoutEffect, type RefObject } from "react";
 
 // Keep the real grid controls in place: no cloned inputs or overlay hit targets.
 export function useReferenceFocus(
-  grid: RefObject<HTMLDivElement | null>,
+  editor: RefObject<HTMLDivElement | null>,
   active: boolean,
   close: () => void,
 ) {
   useLayoutEffect(() => {
-    if (!active || !grid.current) return;
-    const root = grid.current;
-    const scope = root.closest(".program-editor") ?? root;
+    if (!active || !editor.current) return;
+    const root = editor.current;
+
     const keep = "[data-reference-allowed], [data-reference-readable]";
     const controls = () =>
       Array.from(
-        scope.querySelectorAll<HTMLElement>(
+        root.querySelectorAll<HTMLElement>(
           "[data-reference-allowed]:not(:disabled)",
         ),
       );
-    const context = new Set<Element>([
-      ...root.querySelectorAll("thead, [data-reference-context]"),
-      ...Array.from(
-        root
-          .closest("section")
-          ?.querySelectorAll(".session-title, .session-calendar-date") ?? [],
-      ),
-    ]);
+    const context =
+      "thead, [data-reference-context], .session-title, .session-calendar-date";
     const changed: { element: HTMLElement; inert: boolean; muted: boolean }[] =
       [];
     function isolate(element: HTMLElement) {
@@ -32,8 +26,7 @@ export function useReferenceFocus(
         return;
       if (
         element.contains(root) ||
-        element.querySelector(keep) ||
-        [...context].some((node) => element !== node && element.contains(node))
+        element.querySelector(keep + ", " + context)
       ) {
         for (const child of element.children)
           if (child instanceof HTMLElement) isolate(child);
@@ -45,7 +38,7 @@ export function useReferenceFocus(
         muted: element.classList.contains("reference-muted"),
       });
       element.inert = true;
-      if (!context.has(element)) element.classList.add("reference-muted");
+      if (!element.matches(context)) element.classList.add("reference-muted");
     }
     isolate(document.body);
     function focus(event: FocusEvent) {

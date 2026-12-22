@@ -69,11 +69,12 @@ export function IntensityHelp({
                 <dd>Percentuale del 1RM confermato del programma.</dd>
                 <dt>-10%</dt>
                 <dd>
-                  Riduzione rispetto al peso di un’altra riga della stessa
-                  sessione oppure a un massimale nell’header: scegli il
-                  riferimento. Da 100 kg ottieni 90 kg, arrotondati al passo
-                  dell’esercizio. Il collegamento segue le modifiche della
-                  sorgente; per RPE usa il carico centrale.
+                  Scegli un massimale in alto o la cella Intensità di un’altra
+                  riga del programma. Per cambiare settimana usa i tab in basso.
+                  Da 100 kg ottieni 90 kg, arrotondati al passo dell’esercizio.
+                  Il carico segue le modifiche della riga scelta. Per RPE usa il
+                  valore centrale. Se manca il riferimento, usa l’icona di
+                  collegamento accanto alla percentuale.
                 </dd>
                 <dt>@8 cap 90kg</dt>
                 <dd>Carico RPE con limite massimo di 90 kg.</dd>

@@ -216,3 +216,19 @@ test("campi editabili, collegamenti interni e intervalli fissi con serie mancant
     3,
   );
 });
+
+test("Google Fogli aggiorna il carico relativo da un’altra settimana in ogni layout", () => {
+  const { p, row, plan } = fixture();
+  const backoff = p.weeks[0].sessions[0].rows.pop()!;
+  p.weeks[1].sessions.push({
+    ...newSession("Richiamo"),
+    day_index: 4,
+    rows: [backoff],
+  });
+  for (const format of formats) {
+    row.intensity = "75%";
+    assert.match(JSON.stringify(plan(format).weeks[1].lines), /107,5 kg/);
+    row.intensity = "100%";
+    assert.match(JSON.stringify(plan(format).weeks[1].lines), /145 kg/);
+  }
+});

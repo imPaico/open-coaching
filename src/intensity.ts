@@ -457,25 +457,24 @@ export function relativeLoad(source: number, percent: number, step: number) {
     throw new Error("Nessun carico positivo disponibile con questo passo");
   return kg;
 }
-export function canReference(
-  rows: ProgramRow[],
-  targetId: string,
-  sourceId: string,
-) {
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const seen = new Set([targetId]);
-  let id: string | null | undefined = sourceId;
-  while (id) {
-    if (seen.has(id)) return false;
-    seen.add(id);
-    const row = byId.get(id);
-    if (!row) return false;
-    id =
-      relativePercent(row.intensity) !== undefined
-        ? row.calculation?.reference_row_id
-        : undefined;
+// A source that already depends on the target would close a cycle.
+export function dependentRows(rows: ProgramRow[], targetId: string) {
+  const dependents = new Map<string, string[]>();
+  for (const row of rows) {
+    const source = row.calculation?.reference_row_id;
+    if (!source || relativePercent(row.intensity) === undefined) continue;
+    const list = dependents.get(source);
+    if (list) list.push(row.id);
+    else dependents.set(source, [row.id]);
   }
-  return true;
+  const blocked = new Set([targetId]);
+  for (const id of blocked)
+    for (const child of dependents.get(id) ?? []) blocked.add(child);
+  return blocked;
+}
+
+function programRows(program: Program) {
+  return program.weeks.flatMap((w) => w.sessions.flatMap((s) => s.rows));
 }
 export function calculateRow(
   row: ProgramRow,
@@ -585,9 +584,12 @@ export function calculateSession(
   session: ProgramSession,
   snapshot?: CalculationSnapshot,
 ) {
+  return calculateRows(session.rows, snapshot);
+}
+function calculateRows(input: ProgramRow[], snapshot?: CalculationSnapshot) {
   const result: Record<string, Calculation> = Object.create(null);
-  const rows = new Map(session.rows.map((row) => [row.id, row]));
-  for (const start of session.rows) {
+  const rows = new Map(input.map((row) => [row.id, row]));
+  for (const start of input) {
     if (result[start.id]) continue;
     const path: ProgramRow[] = [];
     const visiting = new Set<string>();
@@ -653,11 +655,7 @@ export function calculateSession(
   return result;
 }
 export function calculateProgram(program: Program) {
-  const result: Record<string, Calculation> = Object.create(null);
-  for (const w of program.weeks)
-    for (const s of w.sessions)
-      Object.assign(result, calculateSession(s, program.calculation));
-  return result;
+  return calculateRows(programRows(program), program.calculation);
 }
 
 // Structural validation deliberately allows unfinished regex/formulas to be saved.
@@ -809,63 +807,73 @@ export function validateProgramCalculation(p: Program, legacy = false) {
       throw new Error("Dati di calcolo non validi");
     validateMaxima(p.calculation.maxima);
   }
-  for (const w of p.weeks)
-    for (const s of w.sessions)
-      for (const r of s.rows) {
-        const c = r.calculation;
-        if (!c) continue;
-        if (
-          c.maximum_id !== undefined &&
-          (typeof c.maximum_id !== "string" ||
-            !c.maximum_id.trim() ||
-            c.maximum_id.length > 100)
-        )
-          throw new IntensityReferenceError("Massimale della riga non valido");
-        if (
-          c.reference_maximum_id !== undefined &&
-          (typeof c.reference_maximum_id !== "string" ||
-            !c.reference_maximum_id ||
-            c.reference_maximum_id.length > 100 ||
-            "reference_row_id" in c)
-        )
-          throw new IntensityReferenceError(
-            "Massimale di riferimento non valido",
-          );
-        if (c.reference_row_id != null) {
-          if (
-            typeof c.reference_row_id !== "string" ||
-            !c.reference_row_id ||
-            c.reference_row_id.length > 100 ||
-            !s.rows.some((row) => row.id === c.reference_row_id)
-          )
-            throw new IntensityReferenceError(
-              "Riferimento di carico non valido per questa sessione",
-            );
-          if (!canReference(s.rows, r.id, c.reference_row_id))
+  const rows = programRows(p);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const checked = new Set<string>();
+  for (const r of rows) {
+    const c = r.calculation;
+    if (!c) continue;
+    if (
+      c.maximum_id !== undefined &&
+      (typeof c.maximum_id !== "string" ||
+        !c.maximum_id.trim() ||
+        c.maximum_id.length > 100)
+    )
+      throw new IntensityReferenceError("Massimale della riga non valido");
+    if (
+      c.reference_maximum_id !== undefined &&
+      (typeof c.reference_maximum_id !== "string" ||
+        !c.reference_maximum_id ||
+        c.reference_maximum_id.length > 100 ||
+        "reference_row_id" in c)
+    )
+      throw new IntensityReferenceError("Massimale di riferimento non valido");
+    if (c.reference_row_id != null) {
+      if (
+        typeof c.reference_row_id !== "string" ||
+        !c.reference_row_id ||
+        c.reference_row_id.length > 100 ||
+        !byId.has(c.reference_row_id)
+      )
+        throw new IntensityReferenceError(
+          "Riferimento di carico non valido per questo programma",
+        );
+      if (!checked.has(r.id)) {
+        const path = new Set<string>([r.id]);
+        let id: string | null | undefined = c.reference_row_id;
+        while (id && !checked.has(id)) {
+          if (path.has(id))
             throw new IntensityReferenceError("Riferimento circolare");
+          path.add(id);
+          const source = byId.get(id);
+          if (!source || relativePercent(source.intensity) === undefined) break;
+          id = source.calculation?.reference_row_id;
         }
-        if (
-          c.exercise_id != null &&
-          (typeof c.exercise_id !== "string" ||
-            !c.exercise_id ||
-            c.exercise_id.length > 100)
-        )
-          throw new Error("Esercizio di riferimento non valido");
-        if ("top_set" in c) {
-          if (!legacy)
-            throw new Error("Il riferimento top set non è più supportato.");
-          const link = c.top_set as { row_id: string; set: number } | null;
-          if (
-            link &&
-            (typeof link.row_id !== "string" ||
-              !link.row_id ||
-              link.row_id.length > 100 ||
-              !Number.isSafeInteger(link.set) ||
-              link.set < 1)
-          )
-            throw new Error("Riferimento top set non valido");
-        }
+        for (const item of path) checked.add(item);
       }
+    }
+    if (
+      c.exercise_id != null &&
+      (typeof c.exercise_id !== "string" ||
+        !c.exercise_id ||
+        c.exercise_id.length > 100)
+    )
+      throw new Error("Esercizio di riferimento non valido");
+    if ("top_set" in c) {
+      if (!legacy)
+        throw new Error("Il riferimento top set non è più supportato.");
+      const link = c.top_set as { row_id: string; set: number } | null;
+      if (
+        link &&
+        (typeof link.row_id !== "string" ||
+          !link.row_id ||
+          link.row_id.length > 100 ||
+          !Number.isSafeInteger(link.set) ||
+          link.set < 1)
+      )
+        throw new Error("Riferimento top set non valido");
+    }
+  }
 }
 export function programFingerprint(program: Program) {
   return JSON.stringify({

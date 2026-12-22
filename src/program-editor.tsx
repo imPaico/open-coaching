@@ -55,7 +55,9 @@ import {
   moveProgramRow,
   moveProgramWeek,
   moveProgramSession,
-  reconcileLoadReferences,
+  reconcileProgramReferences,
+  updateProgramRow,
+  withoutLoadReference,
   type SessionDropTarget,
   type RowLocation,
   type RowDropTarget,
@@ -63,6 +65,7 @@ import {
 import { useProgramSave } from "./use-program-save";
 import type { HistoryContext } from "./program-history";
 import { Actions, Action, ConfirmDelete } from "./program-ui";
+import { useProgramReferencePicker } from "./program-reference-picker";
 import { SessionGrid } from "./session-grid";
 import { WeekTabs } from "./week-tabs";
 import { ProgramFileAction } from "./program-export-ui";
@@ -268,11 +271,34 @@ export function ProgramEditor({
   const client = data.clients?.find((c) => c.id === draft.client_id);
   const [movingRow, setMovingRow] = useState<RowLocation | null>(null);
   const [destinationId, setDestinationId] = useState("");
-  const [referenceSessionId, setReferenceSessionId] = useState<string | null>(
-    null,
-  );
-  const [referenceMaximumId, setReferenceMaximumId] = useState<string | null>(
-    null,
+  const picker = useProgramReferencePicker(
+    editor,
+    draft,
+    calculations,
+    (target, selection) => {
+      const field = "row:" + target.row.id + ":intensity";
+      if (selection) {
+        saveChange(
+          (p) =>
+            updateProgramRow(p, target.weekId, target.row.id, (row) => ({
+              ...row,
+              calculation: {
+                ...withoutLoadReference(row).calculation,
+                ...selection,
+              },
+            })),
+          { weekId: target.weekId, field },
+        );
+      }
+      setWeekId(target.weekId);
+      requestAnimationFrame(() => {
+        const input = editor.current?.querySelector<HTMLElement>(
+          `[data-history-field="${CSS.escape(field)}"]`,
+        );
+        input?.focus({ preventScroll: true });
+        input?.scrollIntoView({ block: "center", inline: "nearest" });
+      });
+    },
   );
   const typing = useRef<{ field: string; composing: boolean } | null>(null);
   const composing = useRef(false);
@@ -287,7 +313,7 @@ export function ProgramEditor({
     typing.current = null;
     const active = document.activeElement as HTMLElement | null;
     saveChange(
-      update,
+      (current) => reconcileProgramReferences(update(current)),
       {
         weekId: targetWeekId,
         field:
@@ -300,7 +326,7 @@ export function ProgramEditor({
     );
   }
   function historyStep(direction: "undo" | "redo") {
-    if (rowDrag || sessionDrag || weekDragging || referenceSessionId) return;
+    if (rowDrag || sessionDrag || weekDragging || picker.target) return;
     const result = direction === "undo" ? undo() : redo();
     if (!result) return;
     pendingHistoryFocus.current = result.context;
@@ -634,7 +660,7 @@ export function ProgramEditor({
     setWeekId(next.id);
   }
   function duplicateWeek(target: ProgramWeek) {
-    const copy = copyWeek(target);
+    const copy = copyWeek(target, draft.weeks);
     copy.name = `${target.name} (copia)`.slice(0, 150);
     change((p) => {
       const index = p.weeks.findIndex((w) => w.id === target.id);
@@ -686,7 +712,7 @@ export function ProgramEditor({
           : null;
       }}
       onKeyDownCapture={(event) => {
-        if (referenceSessionId) return;
+        if (picker.target) return;
         if (!ownsShortcut(event.target) || event.nativeEvent.isComposing)
           return;
         if (
@@ -864,16 +890,9 @@ export function ProgramEditor({
         </div>
         <ProgramReferenceMaxima
           calculation={draft.calculation}
-          picking={!!referenceSessionId}
-          selectedId={referenceMaximumId}
-          onSelect={(id) => {
-            setReferenceMaximumId(id);
-            requestAnimationFrame(() =>
-              editor.current
-                ?.querySelector("textarea[data-reference-allowed]")
-                ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-            );
-          }}
+          picking={!!picker.target}
+          selectedId={picker.maximumId}
+          onSelect={(id) => picker.select({ reference_maximum_id: id })}
         />
         <div className="program-history-actions">
           <Button
@@ -1082,22 +1101,10 @@ export function ProgramEditor({
           }}
           onApply={(id) =>
             saveChange(
-              (p) => ({
-                ...p,
-                weeks: p.weeks.map((w) =>
-                  w.id !== week.id
-                    ? w
-                    : {
-                        ...w,
-                        sessions: w.sessions.map((s) => ({
-                          ...s,
-                          rows: s.rows.map((r) =>
-                            r.id === targetRow.id ? withMaximum(r, id) : r,
-                          ),
-                        })),
-                      },
+              (p) =>
+                updateProgramRow(p, week.id, targetRow.id, (row) =>
+                  withMaximum(row, id),
                 ),
-              }),
               { weekId: week.id, field: "row:" + targetRow.id + ":intensity" },
             )
           }
@@ -1157,6 +1164,7 @@ export function ProgramEditor({
       <Tabs.Root
         value={week.id}
         onValueChange={setWeekId}
+        activationMode={picker.target ? "manual" : "automatic"}
         className="program-sheets"
       >
         <div className="week-content">
@@ -1447,19 +1455,13 @@ export function ProgramEditor({
                       setMaximumTarget({ rowId, trigger });
                     }}
                     calculationSnapshot={draft.calculation}
-                    referenceMaximumId={
-                      referenceSessionId === session.id
-                        ? referenceMaximumId
-                        : null
-                    }
-                    onReferenceMaximumChange={setReferenceMaximumId}
-                    onReferencePicking={(active) => {
+                    dateLabel={calendar ? labelDay(day) : undefined}
+                    picker={picker}
+                    onReferencePicking={(id) => {
                       endGroup();
                       typing.current = null;
-                      setReferenceMaximumId(null);
-                      setReferenceSessionId(active ? session.id : null);
+                      picker.begin(id);
                     }}
-                    dateLabel={calendar ? labelDay(day) : undefined}
                     calculations={calculations}
                     hasClient={!!draft.client_id}
                     exercises={exercises}
@@ -1483,9 +1485,7 @@ export function ProgramEditor({
                       updateWeek((w) => ({
                         ...w,
                         sessions: w.sessions.map((s) =>
-                          s.id === session.id
-                            ? { ...s, rows: reconcileLoadReferences(rows) }
-                            : s,
+                          s.id === session.id ? { ...s, rows } : s,
                         ),
                       }))
                     }
@@ -1512,7 +1512,21 @@ export function ProgramEditor({
             )}
           </Tabs.Content>
         </div>
+        {picker.target && picker.target.weekId !== week.id && (
+          <div
+            role="dialog"
+            aria-label="Peso di riferimento"
+            className="row-context-menu reference-picker-status reference-away"
+            data-reference-readable
+          >
+            <div className="reference-origin">
+              {picker.target.label} · {picker.target.row.intensity}
+            </div>
+            {picker.preview}
+          </div>
+        )}
         <WeekTabs
+          picking={!!picker.target}
           weeks={draft.weeks}
           activeId={week.id}
           barRef={weekBar}

@@ -5,14 +5,11 @@ import { IntensityResult } from "./calculator-ui";
 import { IntensityHelp } from "./intensity-help";
 import {
   resolveMaximumId,
-  canReference,
   relativePercent,
-  relativeLoad,
-  loadStep,
   type Calculation,
   type CalculationSnapshot,
 } from "./intensity";
-import { useReferenceFocus } from "./use-reference-focus";
+import type { ReferencePicker } from "./program-reference-picker";
 import {
   cloneElement,
   useId,
@@ -29,8 +26,6 @@ import {
   Plus,
   GripVertical,
   Link2,
-  X,
-  Check,
   ArrowUp,
   ArrowDown,
   BetweenHorizontalStart,
@@ -469,15 +464,13 @@ export function SessionGrid({
   calculationSnapshot,
   onMaximum,
   onReferencePicking,
-  referenceMaximumId,
-  onReferenceMaximumChange,
+  picker,
 }: {
   session: ProgramSession;
   calculationSnapshot?: CalculationSnapshot;
-  referenceMaximumId: string | null;
-  onReferenceMaximumChange: (id: string | null) => void;
+  picker: ReferencePicker;
   onMaximum: (id: string, trigger: HTMLButtonElement) => void;
-  onReferencePicking: (active: boolean) => void;
+  onReferencePicking: (id: string) => void;
   dateLabel?: string;
   calculations?: Record<string, Calculation>;
   hasClient: boolean;
@@ -508,19 +501,8 @@ export function SessionGrid({
     selectAll = useRef(false);
   const grid = useRef<HTMLDivElement>(null);
   const [classifyingId, setClassifyingId] = useState<string | null>(null);
-  const [pickingId, setPickingId] = useState<string | null>(null);
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const picking = session.rows.find((row) => row.id === pickingId);
-  const percent = picking ? relativePercent(picking.intensity) : undefined;
-  const candidates =
-    picking && percent !== undefined
-      ? session.rows.filter(
-          (row) =>
-            calculations?.[row.id]?.kg !== undefined &&
-            !calculations[row.id].error &&
-            canReference(session.rows, picking.id, row.id),
-        )
-      : [];
+  const picking = picker.target;
+  const pickingId = picking?.row.id;
   const formatKg = (kg: number) =>
     `${kg.toLocaleString("it-IT", { maximumFractionDigits: 2 })} kg`;
   const maximumLabel = (row: ProgramRow, result: Calculation) => {
@@ -539,88 +521,19 @@ export function SessionGrid({
   const referenceLabel = (row: ProgramRow) => {
     if (row.calculation?.reference_maximum_id)
       return `Da massimale ${clientLifts.find((lift) => lift.id === row.calculation?.reference_maximum_id)?.name ?? "di riferimento"}`;
-    const index = session.rows.findIndex(
-      (item) => item.id === row.calculation?.reference_row_id,
-    );
-    return index < 0
-      ? "Scegli il peso di riferimento"
-      : `Da ${session.rows[index].exercise_name || "Esercizio senza nome"} · riga ${index + 1}`;
+    const label = picker.labelFor(row.calculation?.reference_row_id);
+    return label ? "Da " + label : "Scegli il peso di riferimento";
   };
-  const maximumCandidates =
-    calculationSnapshot?.maxima.filter((max) =>
-      clientLifts.some((lift) => lift.id === max.exercise_id),
-    ) ?? [];
-  const selectedMaximum = maximumCandidates.find(
-    (max) => max.exercise_id === referenceMaximumId,
-  );
-  const selectedSource = referenceMaximumId
-    ? undefined
-    : candidates.find((row) => row.id === previewId);
-  const sourceKg =
-    selectedMaximum?.kg ??
-    (selectedSource ? calculations?.[selectedSource.id]?.kg : undefined);
-  let previewKg: number | undefined;
-  let previewError = "";
-  if (sourceKg !== undefined && picking && percent !== undefined) {
-    try {
-      previewKg = relativeLoad(
-        sourceKg,
-        percent,
-        loadStep(picking, calculationSnapshot),
-      );
-    } catch (error) {
-      previewError = (error as Error).message;
-    }
-  }
   const beginPicking = (id: string) => {
     dragging.current = false;
     setRange(null);
-    setPreviewId(null);
-    setPickingId(id);
-    onReferencePicking(true);
+    onReferencePicking(id);
     requestAnimationFrame(() =>
       focusCell({
         row: session.rows.findIndex((row) => row.id === id),
         col: 4,
       }),
     );
-  };
-  const closePicking = () => {
-    setPickingId(null);
-    setPreviewId(null);
-    onReferencePicking(false);
-    if (pickingId)
-      requestAnimationFrame(() =>
-        focusCell({
-          row: session.rows.findIndex((row) => row.id === pickingId),
-          col: 4,
-        }),
-      );
-  };
-  useReferenceFocus(grid, !!picking, closePicking);
-  const chooseReference = () => {
-    if (
-      !picking ||
-      previewKg === undefined ||
-      (!selectedSource && !selectedMaximum)
-    )
-      return;
-    onChange(
-      session.rows.map((row) =>
-        row.id === picking.id
-          ? {
-              ...row,
-              calculation: {
-                ...withoutLoadReference(row).calculation,
-                ...(selectedMaximum
-                  ? { reference_maximum_id: selectedMaximum.exercise_id }
-                  : { reference_row_id: selectedSource!.id }),
-              },
-            }
-          : row,
-      ),
-    );
-    closePicking();
   };
   useEffect(() => {
     const active = document.activeElement;
@@ -808,7 +721,9 @@ export function SessionGrid({
   return (
     <div
       ref={grid}
-      data-reference-picking={pickingId ?? undefined}
+      data-reference-picking={
+        picking?.sessionId === session.id ? pickingId : undefined
+      }
       className="session-grid"
       data-empty={!session.rows.length || undefined}
       onPointerDownCapture={() => {
@@ -1539,6 +1454,27 @@ export function SessionGrid({
                           >
                             {input}
                           </ExerciseAutocomplete>
+                        ) : ci === 4 && picker.candidates.has(row.id) ? (
+                          <button
+                            type="button"
+                            className="reference-candidate"
+                            data-reference-allowed
+                            aria-label={`Usa ${formatKg(calculation!.kg!)} da ${row.exercise_name || "Esercizio senza nome"}, riga ${ri + 1}`}
+                            aria-description={
+                              picker.labelFor(row.id) + " · " + row.intensity
+                            }
+                            aria-pressed={picker.sourceId === row.id}
+                            onClick={() =>
+                              picker.select({ reference_row_id: row.id })
+                            }
+                          >
+                            <span>{row.intensity}</span>
+                            <strong>{formatKg(calculation!.kg!)}</strong>
+                            <span className="reference-candidate-context">
+                              {row.exercise_name || "Esercizio senza nome"} ·
+                              riga {ri + 1}
+                            </span>
+                          </button>
                         ) : ci === 4 ? (
                           <Popover open={pickingId === row.id}>
                             <div
@@ -1550,39 +1486,7 @@ export function SessionGrid({
                               <PopoverPrimitive.Anchor asChild>
                                 {input}
                               </PopoverPrimitive.Anchor>
-                              {picking &&
-                              candidates.some((item) => item.id === row.id) ? (
-                                <button
-                                  type="button"
-                                  className="reference-candidate"
-                                  data-reference-allowed
-                                  aria-label={`Usa ${formatKg(calculation!.kg!)} da ${row.exercise_name || "Esercizio senza nome"}, riga ${ri + 1}`}
-                                  aria-pressed={
-                                    !referenceMaximumId && previewId === row.id
-                                  }
-                                  onClick={() => {
-                                    onReferenceMaximumChange(null);
-                                    setPreviewId(row.id);
-                                    requestAnimationFrame(() =>
-                                      grid.current
-                                        ?.querySelector(
-                                          "textarea[data-reference-allowed]",
-                                        )
-                                        ?.scrollIntoView({
-                                          block: "nearest",
-                                          inline: "nearest",
-                                        }),
-                                    );
-                                  }}
-                                >
-                                  <span>{formatKg(calculation!.kg!)}</span>
-                                  <span className="reference-candidate-context">
-                                    {row.exercise_name ||
-                                      "Esercizio senza nome"}{" "}
-                                    · riga {ri + 1}
-                                  </span>
-                                </button>
-                              ) : pickingId !== row.id ? (
+                              {pickingId !== row.id ? (
                                 <IntensityResult
                                   row={row}
                                   result={calculation}
@@ -1659,52 +1563,7 @@ export function SessionGrid({
                                   }
                                   data-reference-readable
                                 >
-                                  <span className="sr-only" role="status">
-                                    {percent === undefined
-                                      ? "Completa la percentuale oppure annulla la scelta."
-                                      : !Object.keys(calculations ?? {}).length
-                                        ? "Calcolo dei pesi disponibili…"
-                                        : !candidates.length &&
-                                            !maximumCandidates.length
-                                          ? "Nessun peso selezionabile in questa sessione"
-                                          : selectedMaximum
-                                            ? `Da massimale ${clientLifts.find((lift) => lift.id === selectedMaximum.exercise_id)?.name}`
-                                            : selectedSource
-                                              ? `Da ${selectedSource.exercise_name || "Esercizio senza nome"} · riga ${session.rows.indexOf(selectedSource) + 1}`
-                                              : "Scegli il peso di riferimento"}
-                                  </span>
-                                  <span
-                                    className="reference-preview"
-                                    role="status"
-                                    aria-label="Anteprima peso"
-                                  >
-                                    {previewKg === undefined
-                                      ? previewError || "—"
-                                      : formatKg(previewKg)}
-                                  </span>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="reference-action reference-cancel"
-                                    aria-label="Annulla riferimento"
-                                    data-reference-allowed
-                                    onClick={closePicking}
-                                  >
-                                    <X aria-hidden="true" />
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="reference-action reference-confirm"
-                                    aria-label="Conferma riferimento"
-                                    data-reference-allowed
-                                    disabled={previewKg === undefined}
-                                    onClick={chooseReference}
-                                  >
-                                    <Check aria-hidden="true" />
-                                  </Button>
+                                  {picker.preview}
                                 </PopoverPrimitive.Content>
                               </PopoverPrimitive.Portal>
                             )}

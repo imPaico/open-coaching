@@ -15,6 +15,7 @@ export function WeekTabs({
   activeId,
   barRef,
   rowDragging,
+  picking,
   onDraggingChange,
   onMove,
   onRename,
@@ -26,6 +27,7 @@ export function WeekTabs({
   activeId: string;
   barRef: RefObject<HTMLDivElement | null>;
   rowDragging: boolean;
+  picking: boolean;
   onDraggingChange: (dragging: boolean) => void;
   onMove: (id: string, beforeId: string | null) => void;
   onRename: (week: ProgramWeek) => void;
@@ -236,6 +238,7 @@ export function WeekTabs({
           variant="ghost"
           size="icon"
           data-week-scroll
+          data-reference-allowed={picking || undefined}
           aria-label="Scorri settimane a sinistra"
           title="Scorri settimane a sinistra"
           disabled={!scroll.left}
@@ -265,13 +268,16 @@ export function WeekTabs({
           <ContextMenu.Root
             key={week.id}
             modal={false}
-            open={menuId === week.id && !dragId && !rowDragging}
+            open={menuId === week.id && !dragId && !rowDragging && !picking}
             onOpenChange={(open) => {
               if (open) acted.current = false;
               setMenuId(open ? week.id : null);
             }}
           >
-            <ContextMenu.Trigger asChild disabled={!!dragId || rowDragging}>
+            <ContextMenu.Trigger
+              asChild
+              disabled={!!dragId || rowDragging || picking}
+            >
               <Tabs.Trigger
                 value={week.id}
                 className="week-tab"
@@ -279,7 +285,8 @@ export function WeekTabs({
                 data-state={activeId === week.id ? "active" : "inactive"}
                 data-week-id={week.id}
                 title={week.name}
-                draggable={!rowDragging}
+                draggable={!rowDragging && !picking}
+                data-reference-allowed={picking || undefined}
                 data-dragging={dragId === week.id}
                 data-drop-before={!!dragId && target?.beforeId === week.id}
                 data-drop-after={
@@ -302,6 +309,7 @@ export function WeekTabs({
                   setTarget(null);
                 }}
                 onKeyDown={(event) => {
+                  if (picking) return;
                   if (
                     (event.shiftKey && event.key === "F10") ||
                     event.key === "ContextMenu"
@@ -388,6 +396,7 @@ export function WeekTabs({
           variant="ghost"
           size="icon"
           data-week-scroll
+          data-reference-allowed={picking || undefined}
           aria-label="Scorri settimane a destra"
           title="Scorri settimane a destra"
           disabled={!scroll.right}

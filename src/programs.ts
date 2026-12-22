@@ -63,35 +63,84 @@ export const newProgram = (
   updated_at: new Date().toISOString(),
   weeks: [newWeek("Settimana 1", true)],
 });
-export function copySession(session: ProgramSession): ProgramSession {
-  const ids = new Map(session.rows.map((row) => [row.id, crypto.randomUUID()]));
+function copyRowIds(sessions: ProgramSession[]) {
+  return new Map(
+    sessions.flatMap((s) =>
+      s.rows.map((r) => [r.id, crypto.randomUUID()] as const),
+    ),
+  );
+}
+
+function cloneSession(
+  session: ProgramSession,
+  ids: ReadonlyMap<string, string>,
+  external: (id: string) => string | null,
+): ProgramSession {
   return {
     ...session,
     id: crypto.randomUUID(),
-    rows: session.rows.map(({ execution, ...row }) => ({
-      ...row,
-      id: ids.get(row.id)!,
-      ...(row.calculation
-        ? {
-            calculation: {
-              ...row.calculation,
-              ...(row.calculation.reference_row_id != null
-                ? {
-                    reference_row_id:
-                      ids.get(row.calculation.reference_row_id) ?? null,
-                  }
-                : {}),
-            },
-          }
-        : {}),
-    })),
+    rows: session.rows.map(({ execution, ...row }) => {
+      const copy = { ...row, id: ids.get(row.id)! };
+      const source = row.calculation?.reference_row_id;
+      if (row.calculation) copy.calculation = { ...row.calculation };
+      if (source)
+        copy.calculation!.reference_row_id =
+          ids.get(source) ?? external(source);
+      return copy;
+    }),
   };
 }
-export function copyWeek(week: ProgramWeek): ProgramWeek {
+export function copySession(session: ProgramSession) {
+  return cloneSession(session, copyRowIds([session]), (id) => id);
+}
+
+function correspondingRow(source: ProgramRow, day: ProgramSession) {
+  const name = source.exercise_name.trim().toLowerCase();
+  const matches = day.rows.filter((row) =>
+    source.exercise_id && row.exercise_id
+      ? row.exercise_id === source.exercise_id
+      : name && row.exercise_name.trim().toLowerCase() === name,
+  );
+  if (matches.length === 1) return matches[0].id;
+  const exact = matches.filter(
+    (row) =>
+      row.classification_id === source.classification_id &&
+      row.role_tag?.id === source.role_tag?.id,
+  );
+  return exact.length === 1 ? exact[0].id : null;
+}
+
+export function copyWeek(
+  week: ProgramWeek,
+  weeks: ProgramWeek[] = [week],
+): ProgramWeek {
+  const ids = copyRowIds(week.sessions);
+  const index = weeks.findIndex((w) => w.id === week.id);
+  const sources = new Map<
+    string,
+    { row: ProgramRow; weekIndex: number; day: ProgramSession["day_index"] }
+  >();
+  weeks.forEach((w, weekIndex) => {
+    if (weekIndex === index) return;
+    for (const session of w.sessions)
+      for (const row of session.rows)
+        sources.set(row.id, { row, weekIndex, day: session.day_index });
+  });
+  const external = (id: string) => {
+    const source = sources.get(id);
+    if (!source) return null;
+    // Later weeks already advance by one when the copy is inserted.
+    if (source.weekIndex > index) return id;
+    if (source.day == null) return null;
+    const day = weeks[source.weekIndex + 1]?.sessions.find(
+      (s) => s.day_index === source.day,
+    );
+    return day ? correspondingRow(source.row, day) : null;
+  };
   return {
     ...week,
     id: crypto.randomUUID(),
-    sessions: week.sessions.map(copySession),
+    sessions: week.sessions.map((s) => cloneSession(s, ids, external)),
   };
 }
 export type SessionDropTarget = { day: number } | { beforeId: string | null };
@@ -144,12 +193,17 @@ export function moveProgramSession(
     : { ...week, sessions };
 }
 export function copyProgram(program: Program): Program {
+  const ids = copyRowIds(program.weeks.flatMap((w) => w.sessions));
   return {
     ...program,
     ...(program.start_date ? { start_date: currentMonday() } : {}),
     id: crypto.randomUUID(),
     name: `${program.name} (copia)`.slice(0, 150),
-    weeks: program.weeks.map(copyWeek),
+    weeks: program.weeks.map((w) => ({
+      ...w,
+      id: crypto.randomUUID(),
+      sessions: w.sessions.map((s) => cloneSession(s, ids, () => null)),
+    })),
   };
 }
 export function reordered<T>(items: T[], index: number, offset: number): T[] {
@@ -184,8 +238,55 @@ export function withoutLoadReference(row: ProgramRow): ProgramRow {
   } = row.calculation;
   return { ...row, calculation };
 }
-export function reconcileLoadReferences(rows: ProgramRow[]): ProgramRow[] {
-  const ids = new Set(rows.map((row) => row.id));
+export function updateProgramRow(
+  program: Program,
+  weekId: string,
+  rowId: string,
+  update: (row: ProgramRow) => ProgramRow,
+): Program {
+  const weeks = program.weeks.map((week) => {
+    if (week.id !== weekId) return week;
+    const sessions = week.sessions.map((session) => {
+      const index = session.rows.findIndex((row) => row.id === rowId);
+      if (index < 0) return session;
+      const rows = session.rows.slice();
+      rows[index] = update(rows[index]);
+      return { ...session, rows };
+    });
+    return { ...week, sessions };
+  });
+  return { ...program, weeks };
+}
+
+export function reconcileProgramReferences(program: Program) {
+  const ids = new Set(
+    program.weeks.flatMap((w) =>
+      w.sessions.flatMap((s) => s.rows.map((row) => row.id)),
+    ),
+  );
+  let changed = false;
+  const weeks = program.weeks.map((week) => {
+    let updated = false;
+    const sessions = week.sessions.map((session) => {
+      if (
+        !session.rows.some(
+          (r) =>
+            r.calculation?.reference_row_id &&
+            !ids.has(r.calculation.reference_row_id),
+        )
+      )
+        return session;
+      changed = updated = true;
+      return { ...session, rows: reconcileLoadReferences(session.rows, ids) };
+    });
+    return updated ? { ...week, sessions } : week;
+  });
+  return changed ? { ...program, weeks } : program;
+}
+export function reconcileLoadReferences(
+  rows: ProgramRow[],
+  ids = new Set(rows.map((row) => row.id)),
+): ProgramRow[] {
   return rows.map((row) =>
     row.calculation?.reference_row_id &&
     !ids.has(row.calculation.reference_row_id)
@@ -244,13 +345,11 @@ export function moveProgramRow(
     ...week,
     sessions: week.sessions.map((s) =>
       s === destination
-        ? { ...s, rows: reconcileLoadReferences(rows) }
+        ? { ...s, rows }
         : s === origin
           ? {
               ...s,
-              rows: reconcileLoadReferences(
-                s.rows.filter((r) => r.id !== row.id),
-              ),
+              rows: s.rows.filter((r) => r.id !== row.id),
             }
           : s,
     ),

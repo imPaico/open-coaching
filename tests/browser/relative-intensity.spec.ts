@@ -602,3 +602,209 @@ test.describe("massimale header touch", () => {
     await expect(result(page, 2)).toHaveText("162,5 kg");
   });
 });
+
+test("tra settimane: navigazione, anteprima, ritorno, ricalcolo, copia e backup", async ({
+  page,
+}, info) => {
+  await start(page);
+  await cell(page, "Intensità").fill("160kg");
+  await page.getByRole("button", { name: "Aggiungi settimana" }).click();
+  await startProgramDay(page);
+  await cell(page, "Esercizio").fill("Squat");
+  await cell(page, "Intensità").fill("170kg");
+  await page.locator('.program-day-button[data-day="4"]').click();
+  await expect(
+    page.locator(
+      '.program-session[data-session-slot="4"] textarea[data-col="1"]',
+    ),
+  ).toBeFocused();
+  const friday = page.locator('.program-session[data-session-slot="4"]');
+  const target = friday.locator('textarea[data-col="4"]');
+  const tabs = page.locator("[data-week-id]");
+  const confirm = page.getByRole("button", {
+    name: "Conferma riferimento",
+    exact: true,
+  });
+  await friday.locator('textarea[data-col="1"]').fill("Squat");
+  await target.fill("-8%");
+  await expect(page.locator(".reference-candidate")).toContainText("170kg");
+  await tabs.first().click();
+  await expect(page.locator(".reference-origin")).toContainText("Venerdì");
+  await expect(page.locator(".reference-candidate")).toHaveCount(1);
+  await page
+    .locator(".reference-candidate")
+    .getByText("160kg", { exact: true })
+    .click();
+  await expect(page.locator(".reference-source")).toContainText(
+    "Settimana 1 · Lunedì · Squat",
+  );
+  await expect(page.locator(".reference-preview")).toHaveText("147,5 kg");
+  await page.screenshot({ path: info.outputPath("scelta-tra-settimane.png") });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await confirm.click();
+  await expect(target).toBeFocused();
+  await expect(friday.locator(".intensity-result")).toHaveText("147,5 kg");
+  await friday
+    .getByRole("button", { name: "Cambia riferimento, riga 1" })
+    .click();
+  await tabs.first().press("Enter");
+  await expect(page.locator(".reference-origin")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(target).toBeFocused();
+  await expect(friday.locator(".intensity-result")).toHaveText("147,5 kg");
+  await tabs.first().click();
+  await cell(page, "Intensità").fill("150kg");
+  await tabs.nth(1).click();
+  await expect(friday.locator(".intensity-result")).toHaveText("137,5 kg");
+  await tabs.nth(1).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Duplica settimana" }).click();
+  await expect(tabs).toHaveCount(3);
+  await expect(friday.locator(".intensity-result")).toHaveText("157,5 kg");
+  await expect
+    .poll(
+      async () => (await request(page, "snapshot")).programs[0].weeks.length,
+    )
+    .toBe(3);
+  const program = (await request(page, "snapshot")).programs[0];
+  const monday = (index: number) => program.weeks[index].sessions[0].rows[0];
+  const backoff = (index: number) => program.weeks[index].sessions[1].rows[0];
+  expect(backoff(1).calculation.reference_row_id).toBe(monday(0).id);
+  expect(backoff(2).calculation.reference_row_id).toBe(monday(1).id);
+  monday(0).intensity = "-10%";
+  monday(0).calculation = { reference_row_id: backoff(1).id };
+  await expect(request(page, "saveProgram", program)).rejects.toThrow(
+    /circolare/,
+  );
+  await page.evaluate(async () => {
+    const oc = (window as any).ocRequest;
+    const backup = await oc("export");
+    const preview = await oc("inspectBackup", new Uint8Array(backup));
+    await oc("restore", preview.token);
+  });
+  await page.reload();
+  await openClient(page);
+  await page
+    .getByRole("button", { name: "Intensità relativa", exact: true })
+    .click();
+  await tabs.nth(2).click();
+  await expect(friday.locator(".intensity-result")).toHaveText("157,5 kg");
+});
+
+test("duplicazione senza sorgente: percentuale e link recuperabili dopo la riapertura", async ({
+  page,
+}) => {
+  await start(page);
+  await page.getByRole("button", { name: "Aggiungi settimana" }).click();
+  await page.locator('.program-day-button[data-day="4"]').click();
+  await expect(
+    page.locator(
+      '.program-session[data-session-slot="4"] textarea[data-col="1"]',
+    ),
+  ).toBeFocused();
+  const tabs = page.locator("[data-week-id]");
+  await cell(page, "Intensità").fill("-8%");
+  await tabs.first().click();
+  await page.locator(".reference-candidate").press("Enter");
+  await page.getByRole("button", { name: "Conferma riferimento" }).click();
+  await expect(result(page, 1)).toHaveText("92,5 kg");
+  await tabs.nth(1).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Duplica settimana" }).click();
+  await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(result(page, 1)).toHaveText("Riferimento mancante");
+  await expect
+    .poll(
+      async () =>
+        (await request(page, "snapshot")).programs[0].weeks[2]?.sessions[0]
+          .rows[0].calculation?.reference_row_id,
+    )
+    .toBeNull();
+  await page.reload();
+  await openClient(page);
+  await page
+    .getByRole("button", { name: "Intensità relativa", exact: true })
+    .click();
+  await tabs.nth(2).click();
+  await expect(cell(page, "Intensità")).toHaveValue("-8%");
+  await page
+    .getByRole("button", { name: "Scegli riferimento, riga 1" })
+    .click();
+  await tabs.first().click();
+  await page.locator(".reference-candidate").click();
+  await page.getByRole("button", { name: "Conferma riferimento" }).click();
+  await expect(cell(page, "Intensità")).toBeFocused();
+  await expect(result(page, 1)).toHaveText("92,5 kg");
+  await expect
+    .poll(
+      async () =>
+        (await request(page, "snapshot")).programs[0].weeks[2].sessions[0]
+          .rows[0].calculation.reference_row_id,
+    )
+    .toBeTruthy();
+});
+
+test("tra giorni: selezione sul testo 80%, undo, redo e sorgenti cicliche escluse", async ({
+  page,
+}) => {
+  await start(page);
+  await expect
+    .poll(
+      async () =>
+        (await request(page, "snapshot")).programs[0]?.weeks[0]?.sessions[0]
+          ?.rows.length,
+    )
+    .toBe(4);
+  const p = (await request(page, "snapshot")).programs[0];
+  const exercise_id = "fedb:Barbell_Full_Squat";
+  p.calculation.maxima = [
+    { exercise_id, kg: 200, step: 2.5, date: "2026-10-22" },
+  ];
+  Object.assign(p.weeks[0].sessions[0].rows[0], {
+    exercise_id,
+    intensity: "80%",
+  });
+  await request(page, "saveProgram", p);
+  await page.reload();
+  await openClient(page);
+  await page
+    .getByRole("button", { name: "Intensità relativa", exact: true })
+    .click();
+  await expect(result(page, 1)).toHaveText("160 kg");
+  await page.locator('.program-day-button[data-day="4"]').click();
+  const friday = page.locator('.program-session[data-session-slot="4"]');
+  await expect(friday.locator('textarea[data-col="1"]')).toBeFocused();
+  const target = friday.locator('textarea[data-col="4"]');
+  await friday.locator('textarea[data-col="1"]').fill("Squat");
+  await target.fill("-8%");
+  await page
+    .locator(".reference-candidate")
+    .getByText("80%", { exact: true })
+    .click();
+  await expect(page.locator(".reference-preview")).toHaveText("147,5 kg");
+  await page
+    .getByRole("button", { name: "Conferma riferimento", exact: true })
+    .click();
+  await expect(target).toBeFocused();
+  const weight = friday.locator(".intensity-result");
+  await expect(weight).toHaveText("147,5 kg");
+  await page
+    .getByRole("button", { name: "Annulla modifica", exact: true })
+    .click();
+  await expect(weight).toHaveText("Scegli riferimento");
+  await page
+    .getByRole("button", { name: "Ripristina modifica", exact: true })
+    .click();
+  await expect(weight).toHaveText("147,5 kg");
+  await cell(page, "Intensità").fill("-10%");
+  await page.locator(".program-maximum-candidate").click();
+  await page
+    .getByRole("button", { name: "Conferma riferimento", exact: true })
+    .click();
+  await expect(weight).toHaveText("165 kg");
+  await page
+    .locator('.program-session[data-session-slot="0"]')
+    .getByRole("button", { name: "Cambia riferimento, riga 1" })
+    .click();
+  await expect(page.locator(".program-maximum-candidate")).toBeVisible();
+  await expect(friday.locator(".reference-candidate")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});
